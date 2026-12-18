@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lyric Room</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;800&family=Familjen+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a writing room, calm and focused, the music doing the talking
+   IDEA: a tape-box track sheet: each song is a reel, its sections a strip you can drop the needle on
+   PICTURE: the section strip — sung parts lit coral, instrumental parts dark — with the live playhead
+   COLOUR and TYPE: deep forest ground, sage support, hot coral accent; Syne titles, Familjen Grotesk text
+   LAYOUT: song tabs, the strip and transport up top (sticky), then one card per sung section with a line per row */
+:root{color-scheme:light dark;--bg:light-dark(#eef2ec,#0f1d18);--card:light-dark(#ffffff,#16291f);--ink:light-dark(#10201a,#e7efe9);--mute:light-dark(#5c6f66,#93a89d);--line:light-dark(#d4ddd6,#25392f);--acc:light-dark(#d4452a,#ff6b4a);--acc2:light-dark(#fde3dc,#3b1f18);--sage:light-dark(#9fb7a8,#4f6b5c);--ok:light-dark(#2f7d4f,#6fd39a);--warn:light-dark(#b7791f,#f0b65a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Familjen Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Syne,"Familjen Grotesk",sans-serif;margin:0;line-height:1.05;text-wrap:balance}
+button,select,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{padding:22px max(5vw,16px) 0;max-width:1240px;margin:0 auto}
+.top h1{font-size:clamp(32px,5vw,48px);font-weight:800}
+.top p{margin:6px 0 0;color:var(--mute);max-width:70ch}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0}
+.tab{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:10px 18px;min-height:44px;cursor:pointer;font-weight:600}
+.tab[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.sync{font-size:13px;color:var(--mute);margin-top:10px}
+</style>
+<header class="top">
+  <h1>Lyric Room</h1>
+  <p>The songs still on the album, cut ones gone. Pick one, play it with or without the guide vocal where there is one (or the guide vocal on its own), and write a line into each box. The counter shows your syllables against what the melody holds; the chips underneath show which word lands on each note. Everything saves as you type, so we can review and consolidate together. The vocal booth under the song tunes your voice to the song’s key, live or on a take. If the counter splits a word wrong, put hyphens where you’d sing the breaks, like ev-ry-bod-y.</p>
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <div class="sync" id="sync">Connecting…</div>
+</header>
+<style>
+.deck{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px max(5vw,16px) 12px;border-bottom:1px solid var(--line)}
+.deck-in{max-width:1240px;margin:0 auto}
+.meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+.meta h2{font-size:clamp(24px,3.4vw,34px);font-weight:800}
+.meta span{color:var(--mute)}
+.strip{position:relative;display:flex;height:64px;margin:12px 0 10px;border-radius:10px;overflow:hidden;background:var(--line);cursor:pointer}
+.seg{position:relative;border-right:2px solid var(--bg);background:var(--sage);display:flex;align-items:flex-end;padding:6px 7px;overflow:hidden}
+.seg.sung{background:var(--acc)}
+.seg b{font-size:13px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+.seg.cur{box-shadow:inset 0 0 0 3px light-dark(#10201a,#fff)}
+.head{position:absolute;top:0;bottom:0;width:3px;background:light-dark(#10201a,#fff);pointer-events:none;left:0}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:44px;padding:8px 14px;cursor:pointer;font-weight:600}
+.btn.on{background:var(--acc2);border-color:var(--acc)}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.play{background:var(--acc);border-color:var(--acc);color:#fff;min-width:92px}
+.time{font-variant-numeric:tabular-nums;color:var(--mute);margin-left:4px;white-space:nowrap}
+.legend{font-size:13px;color:var(--mute);margin-left:auto}
+</style>
+<section class="deck"><div class="deck-in">
+  <div class="meta"><h2 id="sTitle"></h2><span id="sSub"></span></div>
+  <div class="strip" id="strip" aria-label="Song sections, click to jump"><div class="head" id="head"></div></div>
+  <div class="ctrl">
+    <button class="btn play" id="play">Play</button>
+    <button class="btn on" id="ref" aria-pressed="true">Vocal ref on</button>
+    <button class="btn" id="solo" aria-pressed="false">Vocal only</button>
+    <button class="btn" id="loop" aria-pressed="false">Loop section</button>
+    <span class="time" id="time">0:00 / 0:00</span>
+    <span class="legend">Coral = sung · green = instrumental</span>
+  </div>
+</div></section>
+<style>
+main{max-width:1240px;margin:0 auto;padding:18px max(5vw,16px) 60px}
+.about{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:18px}
+.about label{font-weight:600}
+textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;font-size:16px;resize:vertical}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:0 0 16px}
+.card.inst{padding:12px 18px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;background:transparent}
+.card.inst h3{font-size:17px}.card.inst p{margin:0;color:var(--mute);font-size:15px}
+.ch{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;justify-content:space-between}
+.ch h3{font-size:24px;font-weight:800}
+.ch .when{color:var(--mute);white-space:nowrap}
+.hint{margin:6px 0 12px;color:var(--mute);max-width:80ch}
+.go{border:1px solid var(--line);background:transparent;border-radius:8px;min-height:44px;padding:6px 12px;cursor:pointer}
+.row{border-top:1px solid var(--line);padding:12px 0}
+.notes{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:8px}
+.ln{width:2.2em;color:var(--mute);font-variant-numeric:tabular-nums}
+.chip{display:inline-flex;flex-direction:column;align-items:center;min-width:2.4em;padding:3px 6px;border-radius:7px;background:var(--bg);border:1px solid var(--line);font-size:14px;line-height:1.25}
+.chip.held{border-color:var(--acc);background:var(--acc2)}
+.chip i{font-style:normal;font-size:13px;color:var(--mute);max-width:7em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip.held i{color:var(--ink);font-weight:600}
+.chip.over{border-style:dashed;border-color:var(--warn)}
+.bar{width:10px;text-align:center;color:var(--sage)}
+.inp{display:flex;gap:10px;align-items:center}
+.inp input{flex:1;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 12px;font-size:17px}
+.cnt{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600;min-width:4.5em;text-align:right}
+.cnt.ok{color:var(--ok)}.cnt.near{color:var(--warn)}.cnt.off{color:var(--acc)}.cnt.free{color:var(--mute)}
+.foot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;margin-top:12px}
+.foot select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:6px 10px}
+.rev{margin-top:12px;border-left:4px solid var(--acc);padding:8px 12px;background:var(--acc2);border-radius:0 10px 10px 0;white-space:pre-wrap}
+.rev b{display:block;margin-bottom:2px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:24px}
+#dump{display:none;margin-top:10px;min-height:200px}
+@media(max-width:600px){.legend{display:none}.seg b{font-size:12px}.foot{grid-template-columns:1fr}.ch h3{font-size:21px}}
+</style>
+<main>
+  <div class="about"><label for="aboutTxt" id="aboutLbl">What is this song about?</label>
+    <textarea id="aboutTxt" placeholder="The idea, the story, who's speaking, the one image the song keeps coming back to…"></textarea></div>
+<style>
+.booth{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:0 0 18px}
+.booth>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;padding:16px 18px;cursor:pointer;list-style:none;min-height:44px}
+.booth>summary::-webkit-details-marker{display:none}
+.booth>summary h3{font-size:24px;font-weight:800}
+.booth>summary h3::before{content:"▸ ";color:var(--acc)}.booth[open]>summary h3::before{content:"▾ "}
+.bstate{color:var(--mute)}
+.bbody{padding:0 18px 18px;display:grid;gap:12px}
+.brow{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.brow label{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.brow select,.brow input[type=number]{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:6px 10px;font-size:16px}
+.brow input[type=number]{width:6.5em}
+.brow input[type=range]{width:clamp(90px,16vw,170px);accent-color:var(--acc)}
+.brow output{font-variant-numeric:tabular-nums;color:var(--mute);min-width:4.2em}
+.btn.rec{background:var(--acc);border-color:var(--acc);color:#fff;min-width:120px}
+.btn.on.live,.btn.rec.live{background:light-dark(#10201a,#fff);color:light-dark(#fff,#10201a);border-color:transparent}
+.btn.file{display:inline-flex;align-items:center}
+.bnote{margin:0;padding:10px 12px;border-left:4px solid var(--warn);background:var(--bg);border-radius:0 10px 10px 0}
+#bGraph{width:100%;height:200px;display:block;border-radius:10px;background:var(--bg);cursor:pointer;touch-action:manipulation}
+.bkey{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mute);align-items:center}
+.bkey i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.bkey .g{background:var(--sage);height:6px}.bkey .r{background:var(--mute);height:2px}.bkey .t{background:var(--acc)}
+.bkey .time{margin-left:auto}
+.meter{width:120px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.meter b{display:block;height:100%;width:0;background:var(--ok)}
+</style>
+<details class="booth" id="booth" open>
+  <summary><h3>Vocal booth</h3><span class="bstate" id="bState">Headphones on. Live tune, record over the backing, or choose a take.</span></summary>
+  <div class="bbody">
+    <div class="brow">
+      <button class="btn rec" id="bRec">Record</button>
+      <label>from <select id="bFrom" aria-label="Start recording from"></select></label>
+      <label class="btn file" tabindex="0" id="bFileLbl">Choose a take<input type="file" id="bFile" accept="audio/*,.wav,.mp3,.m4a,.aif,.aiff,.flac,.ogg" hidden></label>
+      <button class="btn" id="bLive" aria-pressed="false">Live tune</button>
+      <button class="btn play" id="bPlay" disabled>Play take</button>
+      <button class="btn" id="bRaw" aria-pressed="false" disabled>Hear it raw</button>
+      <span class="meter" id="bMeter" hidden><b></b></span>
+    </div>
+    <p class="bnote" id="bMic" hidden></p>
+    <canvas id="bGraph" aria-label="Pitch graph: the guide melody, your voice and the tuned voice. Click to move the playhead."></canvas>
+    <div class="bkey"><span><i class="g"></i>Guide melody</span><span><i class="r"></i>Your voice</span><span><i class="t"></i>Tuned</span><span class="time" id="bTime"></span></div>
+    <div class="brow">
+      <label>Key <select id="bRoot" aria-label="Key note"><option value="0">C</option><option value="1">C♯</option><option value="2">D</option><option value="3">E♭</option><option value="4">E</option><option value="5">F</option><option value="6">F♯</option><option value="7">G</option><option value="8">A♭</option><option value="9">A</option><option value="10">B♭</option><option value="11">B</option></select></label>
+        <select id="bScale" aria-label="Scale"><option value="maj">major</option><option value="min">minor</option><option value="dor">Dorian</option><option value="phr">Phrygian</option><option value="mix">Mixolydian</option><option value="chr">any note</option><option value="guide">follow the guide melody</option></select>
+      <label>Amount <input type="range" id="bAmt" min="0" max="100" value="100"><output id="oAmt">100%</output></label>
+      <label>Speed <input type="range" id="bSpd" min="0" max="100" value="0"><output id="oSpd">Robot</output></label>
+    </div>
+    <div class="brow">
+      <label>Your voice <input type="range" id="bVox" min="0" max="150" value="100"></label>
+      <label>Backing <input type="range" id="bBed" min="0" max="100" value="70"></label>
+      <label>Guide <input type="range" id="bGuide" min="0" max="100" value="25"></label>
+      <label>Sync <input type="number" id="bNudge" value="0" step="10" inputmode="numeric"> ms</label>
+      <button class="btn" id="bAuto" disabled>Auto-sync</button>
+    </div>
+    <div class="brow"><button class="btn" id="bSaveV" disabled>Save tuned vocal (mp3)</button><button class="btn" id="bSaveM" disabled>Save mix (mp3)</button><span class="time" id="bMsg"></span></div>
+  </div>
+</details>
+
+  <div id="secs"></div>
+  <div class="tools"><button class="btn" id="copy">Copy all lyrics</button><span class="time" id="copyMsg"></span></div>
+  <textarea id="dump" readonly aria-label="All lyrics as text"></textarea>
+</main>
+<script>
+{
+const L=(notes)=>({notes});
+const SONGS=[{"id": "s1", "title": "Descent", "sub": "E Phrygian · 120 BPM · v6 (the old opening + the new body) · melody take 3, silk on the chords, with the build re-cut to your words", "ref": "audio/s1_ref_t3b.mp3", "bed": "audio/s1_backing_v6.mp3", "secs": [{"id": "open", "name": "Opening", "t": 0, "e": 16, "desc": "The didgeridoo and choir opening from the old version. No singing."}, {"id": "v1", "name": "Verse 1", "t": 16, "e": 48, "desc": "Wordless: falsetto oohs with the strings, following the melody. No words here, so the build is the first time anyone hears them."}, {"id": "b1", "name": "Build", "t": 48, "e": 56, "sung": 1, "hint": "Four short lines, one per chord as the chords climb (A minor, F, D minor, E): 7, 7, 7 and 4 syllables in quick, even notes. Each line ends on a short held note on the last beat of its chord: E, F, A, then the leap to a long high B. Lines 1 and 3 share a shape. Give the last word your most open vowel.", "lines": [{"notes": "A C C B C D E"}, {"notes": "C A C D C E F"}, {"notes": "D F F E F G A"}, {"notes": "E G A B~"}]}, {"id": "d1", "name": "Chorus", "t": 56, "e": 88, "sung": 1, "hint": "The chords fall but your long notes climb. Every line opens on a long note (A, B, B, C) and lands on another halfway (A, B, C, A). 12 syllables a line, and the 1st, 8th and last are the held ones, so put the words that matter there. Each line starts on a long, strong note, so the first word should be a strong one. Line 4 drops back to A to bring it home.", "lines": [{"notes": "A~ G F · C F A C · A~ F D · F A~"}, {"notes": "B~ A F · D F A A · B~ G D · G B~"}, {"notes": "B~ G E · B E G B · C~ G E · G C~"}, {"notes": "C~ A E · C E A C · A~ G F · C A~"}]}, {"id": "v2", "name": "Verse 2", "t": 88, "e": 120, "desc": "Wordless again: falsetto oohs with the strings."}, {"id": "b2", "name": "Build", "t": 120, "e": 128, "sung": 1, "hint": "Same melody as the first build. Leave it blank to repeat those words, or write new ones.", "lines": [{"notes": "A C C B C D E"}, {"notes": "C A C D C E F"}, {"notes": "D F F E F G A"}, {"notes": "E G A B~"}]}, {"id": "d2", "name": "Chorus, second time", "t": 128, "e": 160, "sung": 1, "hint": "Same melody as the first chorus. Leave it blank to repeat those words, or write new ones.", "lines": [{"notes": "A~ G F · C F A C · A~ F D · F A~"}, {"notes": "B~ A F · D F A A · B~ G D · G B~"}, {"notes": "B~ G E · B E G B · C~ G E · G C~"}, {"notes": "C~ A E · C E A C · A~ G F · C A~"}]}, {"id": "br", "name": "Bridge", "t": 160, "e": 176, "desc": "Wordless: falsetto oohs over the didgeridoo drone, following the melody."}, {"id": "d3", "name": "Final chorus", "t": 176, "e": 208, "sung": 1, "hint": "Same melody as the first chorus. Leave it blank to repeat those words, or write new ones.", "lines": [{"notes": "A~ G F · C F A C · A~ F D · F A~"}, {"notes": "B~ A F · D F A A · B~ G D · G B~"}, {"notes": "B~ G E · B E G B · C~ G E · G C~"}, {"notes": "C~ A E · C E A C · A~ G F · C A~"}]}, {"id": "out", "name": "Outro", "t": 208, "e": 232.1, "sung": 1, "hint": "The song's last words on four falling notes, E, B, G, E: the melody walks down as the song lands. 4 syllables, the 1st and last held.", "lines": [{"notes": "E~ B · G E~"}]}], "vox": "audio/s1_vox_t3b.mp3"}];
+const OLD=[{"id": "mel", "title": "Melancholic strings interlude", "sub": "The sad song, built in Ableton · 132 BPM · Fmaj7 to Cmaj7 the whole way, two bars each · your Emilyguitar, your drone, Gogodze drums · no melody yet", "ref": null, "bed": "audio/mel_backing_v5b.mp3", "secs": [{"id": "p1", "name": "Intro", "t": 0.0, "e": 14.5, "desc": "Your clean guitar picking the loop over your Darkened Strings drone."}, {"id": "p2", "name": "Verse 1", "t": 14.5, "e": 43.6, "desc": "Guitar and drone only for 8 bars, then soft kick, snare and pedal hat come in. Room for the voice."}, {"id": "p3", "name": "Chorus", "t": 43.6, "e": 58.2, "desc": "Hats, bass and a held string pad come in. Same two chords: nothing swells, the strings hold their common notes."}, {"id": "p4", "name": "Verse 2", "t": 58.2, "e": 87.3, "desc": "Guitar, drone, drums and bass."}, {"id": "p5", "name": "Chorus 2", "t": 87.3, "e": 101.8, "desc": "The chorus again."}, {"id": "p6", "name": "Bridge", "t": 101.8, "e": 116.4, "desc": "Drums drop out. Your descending line on solo violin: C, B, A, B, G, E."}, {"id": "p7", "name": "Final chorus", "t": 116.4, "e": 130.9, "desc": "Everything comes back in."}, {"id": "p8", "name": "Outro", "t": 130.9, "e": 145.0, "desc": "Guitar alone, ending on one Cmaj7 left to ring."}]}];
+SONGS.unshift(...OLD.map(o=>({...o,secs:o.secs.map(x=>x.sung?{...x,hint:x.guide?'The guide vocal sings in this part. Write to it, or ignore it and write your own.':'No melody map yet, so write freely for now.',lines:Array.from({length:x.n},()=>L(''))}:x)})));
+const VOXF={s1:'audio/s1_vox_t3.mp3',sys:'audio/sys_vox_t1.mp3'};
+SONGS.push({"id": "sys", "title": "Sysiphus", "sub": "80 BPM · Em – F – Dm – C · melody take 1 (built from your own) on piano · your falsetto ending from 2:12", "ref": "audio/sys_ref_t1.mp3", "bed": "audio/sys_backing.mp3", "secs": [{"id": "p1", "name": "Intro", "t": 0, "e": 24, "desc": "The loop on its own; the drums come in at 0:18."}, {"id": "p2", "name": "Verse 1", "t": 24, "e": 48, "sung": 1, "hint": "Low, at the pitch you first wrote your melody: E, up to A and B, down to F. Lines 3 and 4 repeat the tune of lines 1 and 2. Each line ends on a long note, then a breath.", "lines": [{"notes": "E~ E G A~ B A · F~ E F~"}, {"notes": "A · B~ A F~ E D D · G~ E C~"}, {"notes": "E E G A~ B A · F~ E F~ D"}, {"notes": "A · A B~ A F~ D · G~ E C~ E"}]}, {"id": "p3", "name": "Pre-chorus", "t": 48, "e": 72, "sung": 1, "hint": "Two \"Why\" lines on the same rhythm, the second a step higher. \"next to me\" climbs and holds on D while the drums drop out.", "lines": [{"notes": "B~ A G B~ A · A C~ C A~"}, {"notes": "C~ B A C~ B · D~ C D E~"}, {"notes": "B C D~ C D~ · C D~"}]}, {"id": "p4", "name": "Chorus", "t": 72, "e": 96, "sung": 1, "hint": "Your original Sysiphus melody, an octave up. \"you\" lands on your F. Sung twice; the second \"blue\" lifts from C up to E.", "lines": [{"notes": "E E D E~ A B A · F~"}, {"notes": "A A A · B~ A G F E D~ · C~"}, {"notes": "E E D E~ A B A · F~"}, {"notes": "A A A · B~ A G F E D~ · C–E~"}]}, {"id": "b1", "name": "Breath", "t": 96, "e": 99, "desc": "One bar of bass on its own."}, {"id": "p5", "name": "Verse 2", "t": 99, "e": 117, "sung": 1, "hint": "Back down low over just bass and drums. \"watch the tears dry\" is slow, one long note per word, and \"dry\" falls F to E.", "lines": [{"notes": "E~ E G~ A B A · G E~"}, {"notes": "A~ G E~ · F–E~"}, {"notes": "E · B~ A B~ A G~ · F E~"}]}, {"id": "p6", "name": "Bridge", "t": 117, "e": 132, "sung": 1, "hint": "Climbs to C on \"Why\" and \"bring\", then settles onto a long F on \"wage\" that rings into the falsetto ending.", "lines": [{"notes": "C~ B A C~ B · A~ G G E~"}, {"notes": "E G B~ B~ A G · A~ G F~"}]}, {"id": "p7", "name": "Falsetto 1", "t": 132, "e": 156, "sung": 1, "free": 1, "guide": true, "hint": "Your falsetto ending from November. The guide vocal sings it.", "lines": [{"notes": ""}, {"notes": ""}, {"notes": ""}]}, {"id": "p8", "name": "Falsetto 2", "t": 156, "e": 183, "sung": 1, "free": 1, "guide": true, "hint": "Your falsetto ending, continued.", "lines": [{"notes": ""}, {"notes": ""}]}, {"id": "mid", "name": "Instrumental", "t": 183, "e": 204, "desc": "The arpeggio and pad carry it. No singing."}, {"id": "p9", "name": "Falsetto 3", "t": 204, "e": 231, "sung": 1, "free": 1, "guide": true, "hint": "Your last falsetto lines.", "lines": [{"notes": ""}, {"notes": ""}]}, {"id": "out", "name": "End", "t": 231, "e": 234, "desc": "It rings out."}]});
+SONGS.forEach(q=>{if(VOXF[q.id])q.vox=VOXF[q.id]});
+SONGS.push(...[{"id": "orc", "title": "Orchid Sketch", "sub": "Your Orchid V take · 120 BPM · v5 · melody take 4, sits on A, on piano and strings", "ref": "audio/orc_ref_t4.mp3", "bed": "audio/orc_backing_v5.mp3", "secs": [{"id": "intro", "name": "Intro", "t": 0, "e": 16, "desc": "The breakdown's chords, filtered, before the groove. No singing."}, {"id": "g1", "name": "Verse 1", "t": 16, "e": 48, "sung": 1, "hint": "Low, sitting on A while the chords change underneath (C, G, F, G, C, Am, Em, F). Lines 1 and 3 open with your creep: G, G♯, up to A. Nearly every long note is that A, so the vowels you hold there carry the line. 10 to 12 syllables a line.", "lines": [{"notes": "G G# A~ · A A B A G · A~ C · B A~"}, {"notes": "A~ G A · C~ A G F~ · A~ G A · B A~"}, {"notes": "G G# A~ · E D C~ · A~ C B · A~"}, {"notes": "A~ G E · G B A~ · A~ C · A G~"}]}, {"id": "g2", "name": "Verse 2", "t": 48, "e": 80, "sung": 1, "hint": "Lines 1 and 2 are the same tune as verse 1. Lines 3 and 4 climb an octave up to your A, ready for the breakdown; line 4 slides down to G to hand over.", "lines": [{"notes": "G G# A~ · A A B A G · A~ C · B A~"}, {"notes": "A~ G A · C~ A G F~ · A~ G A · B A~"}, {"notes": "G G# A~ · E G A~ · A~ G E · A~"}, {"notes": "A~ G E · G B A~ · A~ C · A–G~"}]}, {"id": "bd", "name": "Breakdown", "t": 80, "e": 96, "sung": 1, "hint": "Your take: G, G, G♯, then a long A over C, and A, C, A over F. 7 syllables a line. After each line the backing answers with its own creep down, so leave that gap empty.", "lines": [{"notes": "G G G# A~ · A C A~"}, {"notes": "G G G# A~ · A C A~"}]}, {"id": "fin", "name": "Final", "t": 96, "e": 128, "sung": 1, "hint": "Verse 1's tune, up at your A. Line 3 is the lift (1:52), the only real climb: up to a high E and back down onto A. 12, 12, 9 and 8 syllables.", "lines": [{"notes": "G G# A~ · A A C A G · A~ C · B A~"}, {"notes": "A~ G A · C~ A G F~ · A~ G A · B A~"}, {"notes": "A~ · C · E~ D C~ · A~ E C · A~"}, {"notes": "A~ G E · G A~ · A~ C · A~"}]}, {"id": "end", "name": "Ending", "t": 128, "e": 135.6, "sung": 1, "hint": "One last line of 4 syllables: your creep up to A, then a last A sung with the track's final A.", "lines": [{"notes": "G G# A~ · A~"}]}], "vox": "audio/orc_vox_t4.mp3"}, {"id": "lc", "title": "Late Checkout", "sub": "Instrumental: the sax is the voice · v2 (4:06), as Willie rated it", "ref": null, "bed": "audio/lc_backing.mp3", "secs": [{"id": "intro", "name": "Intro", "t": 0, "e": 26.7, "desc": "Keys alone, then bass and brushed drums."}, {"id": "a", "name": "The sax arrives", "t": 26.7, "e": 66.7, "desc": "The loop keeps sinking a half-step a bar; the sax sings from down the hall."}, {"id": "b", "name": "The climb", "t": 66.7, "e": 93.3, "desc": "New chords, and the sax climbs to its highest note."}, {"id": "c", "name": "The pulse", "t": 93.3, "e": 146.7, "desc": "The Pistil arpeggio opens up over a soft four-on-the-floor kick; the sax answers in short phrases."}, {"id": "b2", "name": "The climb again", "t": 146.7, "e": 173.3, "desc": "The climb returns."}, {"id": "peak", "name": "Peak", "t": 173.3, "e": 200.0, "desc": "The faster sax line over the full synth and kick. If it ever gets a voice: wordless falsetto here, like another instrument."}, {"id": "fall", "name": "Falling away", "t": 200.0, "e": 245.9, "desc": "Synth and kick drop out; back to the detached, muffled feel as the tape slows."}]}]);
+SONGS.push({"id": "int", "title": "New Dawn", "sub": "Dreamy interlude in E · 107 BPM · v11, the no-hook rework · melody take 4: the whole song cut to your words", "ref": "audio/int_ref_t4.mp3", "vox": "audio/int_vox_t4.mp3", "bed": "audio/int_backing_v11.mp3", "secs": [{"id": "organ", "name": "Organ", "t": 0, "e": 22.6, "desc": "Your organ opening. No singing."}, {"id": "v1", "name": "Verse 1", "t": 22.6, "e": 58.5, "sung": 1, "hint": "Your couplet, then the back half. ev-ery-THING is CHANG-ing (long E), and NOTH-ing EV-er CHANG-es (long B); the FA-ces COME and GO (long E), but the STO-ry re-ar-RANG-es ('-es' falls D to C); these PLAS-tic STITCH-es, won't HEAL these WOUNDS; it's TIME to DROP the STONE, fol-low the LONG road HOME ('home' falls to A).", "lines": [{"notes": "A A C D E~ D · A A A D D C B~"}, {"notes": "A A A C D E~ · A A A C D D E D–C~"}, {"notes": "A A~ E D C~ · A E D B~"}, {"notes": "A A~ C D C B~ · A B D E~ D C–A~"}]}, {"id": "l1", "name": "Lift", "t": 58.5, "e": 76.4, "sung": 1, "hint": "Your sing-back: e-ven if we're ALL on a long E, a-LONE, all a-LONE on a long high A. Line 2 is the last 'all a-lone': up to B on 'lone', sliding down to a long A.", "lines": [{"notes": "A A C D E~ · G G A · G A~"}, {"notes": "G A B–A~"}]}, {"id": "v2", "name": "Verse 2", "t": 76.4, "e": 112.3, "sung": 1, "hint": "Same first line. Line 2 is the turn: the old ways die to-DAY, like the NIGHT gives UP the DAY ('day' falls E D C). Lines 3 and 4 repeat verse 1's back half.", "lines": [{"notes": "A A C D E~ D · A A A D D C B~"}, {"notes": "A A A C D E~ · A A A C D D E–D–C~"}, {"notes": "A A~ E D C~ · A E D B~"}, {"notes": "A A~ C D C B~ · A B D E~ D C–A~"}]}, {"id": "l2", "name": "Lift", "t": 112.3, "e": 130.2, "sung": 1, "hint": "Same as the first lift: your sing-back again.", "lines": [{"notes": "A A C D E~ · G G A · G A~"}, {"notes": "G A B–A~"}]}, {"id": "l3", "name": "Final lift", "t": 130.2, "e": 148.2, "sung": 1, "hint": "The top of the song. Line 1: it's TIME to DROP the STONE on the long high E, then fol-low the LONG road HOME on a long B. Line 2: e-ven if we're ALL (long C) a-LONE, all a-LONE, falling C B A to a long A.", "lines": [{"notes": "A A A C D E~ · A A A C D B~"}, {"notes": "A A E D C~ B B~ · A A C–B–A~"}]}, {"id": "close", "name": "Organ close", "t": 148.2, "e": 185.05, "sung": 1, "hint": "Over your organ: the long road home. A A, then E, and 'home' falls D to C.", "lines": [{"notes": "A A~ E D–C~"}]}]});
+SONGS.push({"id": "psy", "title": "Swaggerism", "sub": "the psych track · 125 BPM · E Phrygian · v7, the no-hook rework · melody take 8: wide leaps and arcs on a 3-3-2 swing; blues harmony underneath on a clean piano (bare in holy hamnet); the chorus from take 5 · your holy hamnet from 2:18", "ref": "audio/psy_ref_t8.mp3", "vox": "audio/psy_vox_t8.mp3", "bed": "audio/psy_backing_v7.mp3", "secs": [{"id": "arp", "name": "Arp intro", "t": 0, "e": 15.36, "desc": "The arpeggio on its own."}, {"id": "riff", "name": "Riff", "t": 15.36, "e": 30.72, "desc": "The fuzz riff comes in. No singing."}, {"id": "v1", "name": "Verse 1", "t": 30.72, "e": 61.44, "sung": 1, "hint": "HFGW groove: the syllables ride a 3-3-2 swing (long, long, short), and the melody travels. Each first half opens low, leaps up and lands on a held word that falls; a gap for the riff; then the second half climbs its chord to a high peak and comes down to a held word with a turn. Line 3 is the top of the verse, line 4 falls home. Same counts as before: 14, 12, 15 and 14. Held words are marked ~, slides on one word are joined with –.", "lines": [{"notes": "E B E G# B · G# G–E B–A–G#~ · C E G# · C G# E–D–E~"}, {"notes": "A F D E F · A–G#–F~ · B D E · G# B G#–E~"}, {"notes": "B E G# B G# · E B G–G# E–D–B~ E G# C · G# E C–G#~"}, {"notes": "E A F D · A D F E–D~ · G# E B · D B A–B~"}]}, {"id": "l1", "name": "Chorus", "t": 61.44, "e": 76.8, "sung": 1, "hint": "The chorus, one burst per power chord: 4, 5, 3 and 3 syllables (15 a line), sung twice. The bend lands in the first burst, then the two big holds: the third burst's last word falls from A to D, and the fourth slides from F to E as the chord moves.", "lines": [{"notes": "E E G–A–G~ E · G G E G E · A F A–D~ · C A F–E~"}, {"notes": "E E G–A–G~ E · G G E G E · A F A–D~ · C B A–G–E~"}]}, {"id": "stop", "name": "Stop-time riff", "t": 76.8, "e": 92.16, "desc": "The riff in stop-time. Shout the title in the gaps: “Swaggerism!”, the same every time, deadpan."}, {"id": "v2", "name": "Verse 2", "t": 92.16, "e": 122.88, "sung": 1, "hint": "Same tune as verse 1, so the same calls, gaps and answers. New words.", "lines": [{"notes": "E B E G# B · G# G–E B–A–G#~ · C E G# · C G# E–D–E~"}, {"notes": "A F D E F · A–G#–F~ · B D E · G# B G#–E~"}, {"notes": "B E G# B G# · E B G–G# E–D–B~ E G# C · G# E C–G#~"}, {"notes": "E A F D · A D F E–D~ · G# E B · D B A–B~"}]}, {"id": "l2", "name": "Chorus", "t": 122.88, "e": 138.24, "sung": 1, "hint": "The same chorus again. Leave it blank to repeat it.", "lines": [{"notes": "E E G–A–G~ E · G G E G E · A F A–D~ · C A F–E~"}, {"notes": "E E G–A–G~ E · G G E G E · A F A–D~ · C B A–G–E~"}]}, {"id": "hh", "name": "Holy hamnet", "t": 138.24, "e": 174.72, "sung": 1, "hint": "Your holy hamnet. Line 1 chants B eight times, then holds C and E (10 syllables). Lines 2 and 3 hold C and E while your organ answers with the low F's (4 and 5 syllables). Line 4 is your F E F C, a long B, then the quick F E F E F (10). Line 5: a long E, then B, B (3).", "lines": [{"notes": "B B B B · B B B B · C~ E~"}, {"notes": "E~ C~ · C~ E~"}, {"notes": "E~ C~ · C F E~"}, {"notes": "F E F C · B~ · F E F E F~"}, {"notes": "E~ · B B~"}]}, {"id": "fin", "name": "Final riff", "t": 174.72, "e": 197.8, "desc": "The riff to the end."}]});
+SONGS.push({"id": "bal", "title": "Groove-pop", "sub": "102 BPM · F♯ minor · v6, the version that stays · melody take 2, silk on the chords · the hook is now the sung chorus", "ref": "audio/bal_ref_t2.mp3", "vox": "audio/bal_vox_t2.mp3", "bed": "audio/bal_backing_v6_nohook.mp3", "secs": [{"id": "intro", "name": "Intro", "t": 0, "e": 13.77, "desc": "The groove comes in. No singing."}, {"id": "v1", "name": "Verse 1", "t": 13.77, "e": 32.59, "sung": 1, "hint": "Slow and legato over the groove: 6 syllables a line, most of them held. The held notes sit on C♯ or D♯, the notes the two chords share, so they stay put while the chord changes under them. Line 1 starts with a pickup syllable just before the bar.", "lines": [{"notes": "B · C#~ B A · C#~ D#~"}, {"notes": "C#~ A C# · D#~ C# B"}, {"notes": "A~ G# F# · A~ B C#"}, {"notes": "C#~ E F# · D#~ C# A"}]}, {"id": "pre1", "name": "Pre-chorus", "t": 32.59, "e": 42.35, "sung": 1, "hint": "The bass climbs B, C♯, D, E and the held notes climb with it: D, E, then F♯, G♯. 7 syllables, then 6.", "lines": [{"notes": "C# · D~ C# B · E~ C# B"}, {"notes": "F#~ E C# · G#~ G E"}]}, {"id": "l1", "name": "Lift", "t": 42.35, "e": 61.18, "sung": 1, "hint": "One held note on every chord (F♯m, A, E, B): 12 syllables a line in four groups of three, the first of each group held.", "lines": [{"notes": "C#~ B A · E~ C# A · B~ G# E · D#~ C# B"}, {"notes": "C#~ E F# · E~ G# A · G#~ F# E · F#~ G# A"}]}, {"id": "c1", "name": "Chorus", "t": 61.18, "e": 80.0, "sung": 1, "hint": "The hook, sung: quick and rhythmic. 12 syllables on lines 1 and 3 (the same tune), 11 on lines 2 and 4, which end on a held F♯.", "lines": [{"notes": "C# C# B A F# A · B D# C# B F# A"}, {"notes": "C# C# B A F# A · B A F# E F#~"}, {"notes": "C# C# B A F# A · B D# C# B F# A"}, {"notes": "C# C# B A F# A · B A F# E F#~"}]}, {"id": "v2", "name": "Verse 2", "t": 80.0, "e": 98.47, "sung": 1, "hint": "Same tune as verse 1. New words.", "lines": [{"notes": "B · C#~ B A · C#~ D#~"}, {"notes": "C#~ A C# · D#~ C# B"}, {"notes": "A~ G# F# · A~ B C#"}, {"notes": "C#~ E F# · D#~ C# A"}]}, {"id": "pre2", "name": "Pre-chorus", "t": 98.47, "e": 108.24, "sung": 1, "hint": "Same tune as the first pre-chorus. Repeat its words or write new ones.", "lines": [{"notes": "C# · D~ C# B · E~ C# B"}, {"notes": "F#~ E C# · G#~ G E"}]}, {"id": "l2", "name": "Lift", "t": 108.24, "e": 127.06, "sung": 1, "hint": "Same tune as the first lift. Repeat its words or write new ones.", "lines": [{"notes": "C#~ B A · E~ C# A · B~ G# E · D#~ C# B"}, {"notes": "C#~ E F# · E~ G# A · G#~ F# E · F#~ G# A"}]}, {"id": "c2", "name": "Chorus", "t": 127.06, "e": 145.88, "sung": 1, "hint": "Same tune as the first chorus. Repeat its words or write new ones.", "lines": [{"notes": "C# C# B A F# A · B D# C# B F# A"}, {"notes": "C# C# B A F# A · B A F# E F#~"}, {"notes": "C# C# B A F# A · B D# C# B F# A"}, {"notes": "C# C# B A F# A · B A F# E F#~"}]}, {"id": "br", "name": "Bridge", "t": 145.88, "e": 164.71, "sung": 1, "hint": "Long notes falling a third every two bars over D, C♯m, Bm, E: 8 syllables a line, every other one held.", "lines": [{"notes": "F#~ E · D~ C# · E~ C# · G#~ B"}, {"notes": "D~ C# · B~ A · G#~ B · E~ G#"}]}, {"id": "brk", "name": "Break", "t": 164.71, "e": 169.41, "desc": "A two-bar break. No singing."}, {"id": "l3", "name": "Lift", "t": 169.41, "e": 188.24, "sung": 1, "hint": "Same tune as the first lift. Repeat its words or write new ones.", "lines": [{"notes": "C#~ B A · E~ C# A · B~ G# E · D#~ C# B"}, {"notes": "C#~ E F# · E~ G# A · G#~ F# E · F#~ G# A"}]}, {"id": "c3", "name": "Chorus", "t": 188.24, "e": 207.06, "sung": 1, "hint": "Same tune as the first chorus. Repeat its words or write new ones.", "lines": [{"notes": "C# C# B A F# A · B D# C# B F# A"}, {"notes": "C# C# B A F# A · B A F# E F#~"}, {"notes": "C# C# B A F# A · B D# C# B F# A"}, {"notes": "C# C# B A F# A · B A F# E F#~"}]}, {"id": "out", "name": "Outro", "t": 207.06, "e": 215.76, "sung": 1, "hint": "Three held syllables to close: C♯, A, F♯.", "lines": [{"notes": "C#~ A~ · F#~"}]}]});
+SONGS.push({"id": "but", "title": "Butterfly Apocalypse", "sub": "D minor · 100 BPM · your finished track, hook and all · melody take 4, the combo of all three, Verse 1 and the D major lift re-cut to your words; Verse 2 repeats Verse 1 from line 2, Verse 3 is instrumental", "ref": "audio/but_ref_t4g.mp3", "vox": "audio/but_vox_t4g.mp3", "bed": "audio/but_backing_full.mp3", "secs": [{"id": "intro", "name": "Intro", "t": 0, "e": 21.62, "desc": "The intro, with the hook's first entrance. No singing."}, {"id": "v1", "name": "Verse 1", "t": 21.62, "e": 40.82, "sung": 1, "hint": "Re-cut to your words: 9, 8 and 7 syllables, and line 4 repeats line 3. Line 1 starts on the bar; lines 2, 3 and 4 come in half a bar late with the same rhythm, so BEAU lands on the high F each time. Every line ends on a held note.", "lines": [{"notes": "A A D Bb F · D Bb G A~"}, {"notes": "D E F · Bb D E C# A~"}, {"notes": "C Bb F · D Bb G A~"}, {"notes": "C Bb F · D Bb G A~"}]}, {"id": "c1", "name": "Chorus", "t": 40.82, "e": 60.02, "sung": 1, "hint": "Lines 1 and 3: the hook, 11 syllables. Line 2: the hook's answer, 10 syllables, \"why\" sliding down A, E, C♯. Line 4: the answer cut to 8, a rest after the 4th syllable, the last one held.", "lines": [{"notes": "A D F E D A · G F D C# E"}, {"notes": "A D F E D A · G A Bb A–E–C#~"}, {"notes": "A D F E D A · G F D C# E"}, {"notes": "D F E A · Bb A E C#~"}]}, {"id": "v2", "name": "Verse 2", "t": 60.02, "e": 79.22, "sung": 1, "hint": "Line 1 is new, 8 syllables, coming in half a beat late. Lines 2 to 4 repeat Verse 1.", "lines": [{"notes": "A D Bb F · D Bb G A~"}, {"notes": "D E F · Bb D E C# A~"}, {"notes": "C Bb F · D Bb G A~"}, {"notes": "C Bb F · D Bb G A~"}]}, {"id": "c2", "name": "Hook", "t": 79.22, "e": 84.02, "sung": 1, "hint": "The hook once more (11 syllables). Repeat a chorus line or write a new one.", "lines": [{"notes": "A D F E D A · G F D C# E"}]}, {"id": "brk", "name": "Break", "t": 84.02, "e": 91.22, "desc": "The break. No singing."}, {"id": "v3", "name": "Verse 3", "t": 91.22, "e": 110.42, "sung": 0, "hint": "Slow and legato over the half-time drums: 6 syllables a line, the 1st, 4th and 6th held. Long vowels.", "lines": [{"notes": "D~ C Bb · Bb~ A A~"}, {"notes": "F~ E D · D~ E C#~"}, {"notes": "A~ G F · G~ F E~"}, {"notes": "F~ D Bb · D~ C# A~"}], "desc": "Instrumental: the half-time drums and the heat, no vocal."}, {"id": "grv", "name": "Groove", "t": 110.42, "e": 124.82, "desc": "The groove on its own. No singing."}, {"id": "dsc", "name": "Descent", "t": 124.82, "e": 144.02, "sung": 1, "hint": "The chords step down (D minor, C, B♭, A) and a long note falls with each one: 7 syllables a line, every other one held.", "lines": [{"notes": "F~ E · D~ C · D~ C · C#~"}, {"notes": "A~ G · G~ F · F~ D · E~"}]}, {"id": "bld", "name": "Build", "t": 144.02, "e": 163.22, "sung": 1, "hint": "A chant climbing the chords (G minor, F, E♭, A): four bursts of four syllables, the last of each held. 16 a line; line 2 is the same tune.", "lines": [{"notes": "Bb Bb D G~ · A A C F~ · G G Bb Eb~ · E E A C#~"}, {"notes": "Bb Bb D G~ · A A C F~ · G G Bb Eb~ · E E A C#~"}]}, {"id": "ped", "name": "A pedal", "t": 163.22, "e": 172.82, "sung": 1, "hint": "Six held syllables floating over the held A: A, C, B, A, G, E.", "lines": [{"notes": "A~ · C~ B · A~ G · E~"}]}, {"id": "lift", "name": "D major lift", "t": 172.82, "e": 192.02, "sung": 1, "hint": "The hook turned major, re-cut to your four lines: two bars each over D, A, B minor, G, then again. 9, 9, 10 and 8 syllables. Lines 1 and 2 start the same way. Line 1 holds its 5th syllable and line 3 its 7th; every line ends on a long note, and the last word sits on a long high D.", "lines": [{"notes": "A D F# E A~ F# · C# E A~"}, {"notes": "F# B B C# D B · G B D~"}, {"notes": "A D F# E D F# A~ · E C# E~"}, {"notes": "F# B C# D B · G B D~"}]}, {"id": "tail", "name": "Tail", "t": 192.02, "e": 201.62, "desc": "The lift rings out. No singing."}, {"id": "fin", "name": "Final hook", "t": 201.62, "e": 220.82, "sung": 1, "hint": "The chorus again, same words. They carry the cost now.", "lines": [{"notes": "A D F E D A · G F D C# E"}, {"notes": "A D F E D A · G A Bb A–E–C#~"}, {"notes": "A D F E D A · G F D C# E"}, {"notes": "D F E A · Bb A E C#~"}]}, {"id": "end", "name": "Ending", "t": 220.82, "e": 230.4, "sung": 1, "hint": "The hook's opening once more: 5 syllables, the last held on D.", "lines": [{"notes": "A D F E D~"}]}]});
+{const ORDER=['but','sys','psy','int','bal','orc','lc','mel','s1'];const all=SONGS.splice(0);ORDER.forEach(id=>{const q=all.find(x=>x.id===id);if(q)SONGS.push(q)})}
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=t=>{t=Math.max(0,t||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')};
+let cur=0,useRef=true,solo=false,loop=false,db=null;
+const store={},review={},timers={},chain={};
+const BAKED={"ar_sing": {"lines": ["Buy me a beer after work one day", "and we'll sing, laugh and cry till the dawn of a new day"], "notes": "", "status": "draft"}, "but_c1": {"lines": ["underneath the red sky, it'll be alright", "and no one's ever really asked us why", "underneath the red sky, it'll be alright", "we never get to say goodbye"], "notes": "", "status": "draft"}, "but_c2": {"lines": ["underneath the red sky, it'll be alright"], "notes": "", "status": "draft"}, "but_dsc": {"lines": ["stars are falling out of sight", "little wings begin to rise"], "notes": "", "status": "draft"}, "but_end": {"lines": ["it'll be alright"], "notes": "", "status": "draft"}, "but_fin": {"lines": ["underneath the red sky, it'll be alright", "and no one's ever really asked us why", "underneath the red sky, it'll be alright", "we never get to say goodbye"], "notes": "", "status": "draft"}, "but_lift": {"lines": ["even if the sun forgets to rise", "even if the whole world says goodbye", "there's a million little wings in the sky", "and they're the only ones alive"], "notes": "", "status": "draft"}, "but_v1": {"lines": ["something weird is happening tonight", "something beautiful is dying", "something beautiful survives", "something beautiful survives"], "notes": "", "status": "draft"}, "but_v2": {"lines": ["as if we've done this all our lives", "something beautiful is dying", "something beautiful survives", "something beautiful survives"], "notes": "", "status": "draft"}, "int_close": {"lines": ["the long road home"], "notes": "", "status": "draft"}, "int_l1": {"lines": ["even if we're all alone, all alone", "all alone"], "notes": "", "status": "draft"}, "int_l2": {"lines": ["even if we're all alone, all alone", "all alone"], "notes": "", "status": "draft"}, "int_l3": {"lines": ["it's time to drop the stone, follow the long road home", "even if we're all alone, all alone"], "notes": "", "status": "draft"}, "int_v1": {"lines": ["everything is changing and nothing ever changes", "the faces come and go but the story rearranges", "these plastic stitches won't heal these wounds", "it's time to drop the stone, follow the long road home"], "notes": "", "status": "draft"}, "int_v2": {"lines": ["everything is changing and nothing ever changes", "the old ways die today, like the night gives up the day", "these plastic stitches won't heal these wounds", "it's time to drop the stone, follow the long road home"], "notes": "", "status": "draft"}, "mb_br": {"lines": ["Why would I bring a child to this place", "where I can't live off a standard wage", "Why would I bring a child to this place", "where I can't live off a standard wage"], "notes": "", "status": "final"}, "mb_ch1": {"lines": ["I've never felt closer to you", "or more alone in the miserable blue", "I've never felt closer to you", "or more alone in the miserable blue"], "notes": "", "status": "final"}, "mb_ch2": {"lines": ["I've never felt closer to you", "or more alone in the miserable blue", "I've never felt closer to you", "or more alone in the miserable blue"], "notes": "", "status": "final"}, "mb_ch3": {"lines": ["I've never felt closer to you", "or more alone in the miserable blue", "I've never felt closer to you", "or more alone in the miserable blue"], "notes": "", "status": "final"}, "mb_outro": {"lines": ["Why is my time the commodity", "Why is my time the commodity"], "notes": "", "status": "final"}, "mb_pre1": {"lines": ["Why is my time the commodity", "Why do we need to talk through a screen", "when you sit right next to me"], "notes": "", "status": "final"}, "mb_pre2": {"lines": ["Why is my time the commodity", "Why do we need to talk through a screen", "when you sit right next to me"], "notes": "", "status": "final"}, "mb_sing": {"lines": ["Buy me a beer after work one day", "and we'll sing, laugh and cry till the dawn of a new day", "Buy me a beer after work one day", "and we'll sing, laugh and cry till the dawn of a new day", "Buy me a beer after work one day", "and we'll sing, laugh and cry till the dawn of a new day", "Buy me a beer after work one day", "and we'll sing, laugh and cry till the dawn of a new day"], "notes": "", "status": "final"}, "mb_v1": {"lines": ["Why is our world run by sad old men", "who sell our futures to the nearest cent", "We're insecure and we won't admit it", "till we're nearly dead and can't forgive it"], "notes": "", "status": "final"}, "mb_v2": {"lines": ["Too afraid to look in your eyes", "watch the tears dry", "and see that look beneath your eyes"], "notes": "", "status": "final"}, "pr_br": {"lines": ["Why would I bring a child", "to this place where I can't", "live off a standard wage"], "notes": "", "status": "draft"}, "pr_ch1": {"lines": ["Why is my time", "the commodity", "and why do I sell it off", "for free"], "notes": "", "status": "draft"}, "pr_fin": {"lines": ["buy me a beer after work one day", "and we'll sing laugh and cry till the break of day", "buy me a beer after work one day", "and we'll sing laugh and cry till the break of day"], "notes": "", "status": "draft"}, "pr_v1": {"lines": ["Why is our world run", "by sad old men who", "sell our futures to the", "nearest cent"], "notes": "", "status": "draft"}, "pr_v2": {"lines": ["History has rhymed", "since ancient times", "so why do we close our eyes", "and cross the line"], "notes": "", "status": "draft"}, "psy_hh": {"lines": ["you'll never see those children's eyes", "", "you'll never see those children's eyes", "", "children's eyes"], "notes": "", "status": "draft"}, "psy_l1": {"lines": ["and I'm waiting, parked out at Stonehenge, for the world to make sense", "and I'm waiting, parked out at Stonehenge, for the world to make sense"], "notes": "", "status": "draft"}, "psy_l2": {"lines": ["and I'm waiting, parked out at Stonehenge, for the world to make sense", "and I'm waiting, parked out at Stonehenge, for the world to make sense"], "notes": "", "status": "draft"}, "psy_v1": {"lines": ["I have a grudge on a whiteboard, colour-coded revenge", "and I'm waiting, parked out at Stonehenge, for the world to make sense", "I have a grudge on a whiteboard, colour-coded revenge", "and I'm waiting, parked out at Stonehenge, for the world to make sense"], "notes": "", "status": "draft"}, "psy_v2": {"lines": ["cute speech, I love the tie,", "you'll never see those children's eyes", "cute speech, I love the tie,", "you crusty bag, from ancient times,"], "notes": "", "status": "draft"}, "s1_b1": {"lines": ["knock off early, come outside", "take the long way, take your time", "hold the ones you love tonight", "and I'm alright"], "notes": "", "status": "draft"}, "s1_d1": {"lines": ["all going down, and I'm alright, and I'm alright", "all going down, and I'm alright, and I'm alright", "all going down, and I'm alright, and I'm alright", "all going down, and I'm alright, and I'm alright"], "notes": "", "status": "draft"}, "s1_out": {"lines": ["all going down"], "notes": "", "status": "draft"}, "sys_p2": {"lines": ["Why is our world run by sad old men", "who sell our futures to the nearest cent", "We're insecure and we won't admit it", "till we're nearly dead and can't forgive it"], "notes": "", "status": "draft"}, "sys_p3": {"lines": ["Why is my time the commodity", "Why do we need to talk through a screen", "when you sit right next to me"], "notes": "", "status": "draft"}, "sys_p4": {"lines": ["I've never felt closer to you", "or more alone in the miserable blue", "I've never felt closer to you", "or more alone in the miserable blue"], "notes": "", "status": "draft"}, "sys_p5": {"lines": ["Too afraid to look in your eyes", "watch the tears dry", "and see that look beneath your eyes"], "notes": "", "status": "draft"}, "sys_p6": {"lines": ["Why would I bring a child to this place", "where I can't live off a standard wage"], "notes": "", "status": "draft"}, "sys_p7": {"lines": ["Startin' to say I believe", "You're walking away from me", "Feel so alone, so unseen"], "notes": "", "status": "draft"}, "sys_p8": {"lines": ["Startin' to say I believe", "You're runnin' away from me"], "notes": "", "status": "draft"}, "sys_p9": {"lines": ["Time says goodbye to you and me", "Promises never keep"], "notes": "", "status": "draft"}},BAKE_T={"ar_sing": 1797154524331, "but_c1": 1797576013282, "but_c2": 1797395608564, "but_dsc": 1797394374840, "but_end": 1797394374845, "but_fin": 1797576013287, "but_lift": 1797395111661, "but_v1": 1797575281465, "but_v2": 1797576013292, "int_close": 1797585808871, "int_l1": 1797585141261, "int_l2": 1797585141267, "int_l3": 1797585808865, "int_v1": 1797585808851, "int_v2": 1797585808859, "mb_br": 1796733203890, "mb_ch1": 1796733203858, "mb_ch2": 1796733203883, "mb_ch3": 1796733203904, "mb_outro": 1796733203911, "mb_pre1": 1796733203850, "mb_pre2": 1796733203875, "mb_sing": 1796733203896, "mb_v1": 1796733203843, "mb_v2": 1796733203868, "pr_br": 1796708739934, "pr_ch1": 1796708739916, "pr_fin": 1796708739943, "pr_v1": 1796708739907, "pr_v2": 1796708739925, "psy_hh": 1797574697613, "psy_l1": 1797574675692, "psy_l2": 1797574686543, "psy_v1": 1797574764236, "psy_v2": 1797574603382, "s1_b1": 1797403757926, "s1_d1": 1797403757933, "s1_out": 1797404351708, "sys_p2": 1797158703781, "sys_p3": 1796736084499, "sys_p4": 1796736084508, "sys_p5": 1796736084519, "sys_p6": 1796736084531, "sys_p7": 1796736084540, "sys_p8": 1796736084551, "sys_p9": 1796736084562};
+Object.assign(store,JSON.parse(JSON.stringify(BAKED)));try{const c=JSON.parse(localStorage.getItem('lyricroomWeb')||'{}');for(const k in c){const v=c[k];if(v&&(v._t||0)>(BAKE_T[k]||0))store[k]=v}}catch(e){}
+const audio=new Audio();audio.preload='metadata';
+function sylls(word){
+  let w=word.toLowerCase().replace(/[^a-z\-']/g,'').replace(/'/g,'');
+  if(!w)return[];
+  if(w.includes('-'))return w.split('-').filter(Boolean).flatMap(sylls);
+  const EX={maybe:['may','be'],whiteboard:['white','board'],lifetime:['life','time'],homemade:['home','made'],stonehenge:['stone','henge'],sometimes:['some','times'],someone:['some','one'],something:['some','thing'],itll:['it','ll'],thatll:['that','ll'],every:['ev','ery'],everything:['ev','ery','thing'],rearrange:['re','ar','range'],rearranges:['re','ar','ran','ges'],rearranged:['re','ar','ranged'],fire:['fire'],hour:['hour'],hours:['hours']};
+  if(EX[w])return EX[w].slice();
+  if(w.length>4&&/[aeiouy]ing$/.test(w))return sylls(w.slice(0,-3)).concat(['ing']);
+  let m=w.match(/[^aeiouy]*[aeiouy]+(?:[^aeiouy]*$|[^aeiouy](?=[^aeiouy]))?/g)||[w];
+  if(m.join('').length<w.length)m[m.length-1]+=w.slice(m.join('').length);
+  if(m.length>1&&/^[^aeiouy]*e$/.test(m[m.length-1])&&!/[^aeiouy]le$/.test(w)){m[m.length-2]+=m.pop()}
+  if(m.length>1&&/^[^aeiouy]*e[ds]$/.test(m[m.length-1])&&!/([td]ed|[sxz]es|[cs]hes|ges|ces)$/.test(w)){m[m.length-2]+=m.pop()}
+  return m;
+}
+const splitLine=t=>t.split(/\s+/).filter(Boolean).flatMap(sylls);
+const noteTok=n=>n.split(/\s+/).filter(Boolean);
+const key=(s,x)=>s.id+'_'+x.id;
+const get=k=>store[k]||(store[k]={lines:[],notes:'',status:'draft'});
+function chipsHTML(notes,text){
+  const toks=noteTok(notes),sy=splitLine(text||'');let i=0,h='';
+  for(const t of toks){
+    if(t==='·'){h+='<span class="bar">|</span>';continue}
+    const held=t.includes('~');h+=`<span class="chip${held?' held':''}">${esc(t)}<i>${esc(sy[i]||'')}</i></span>`;i++;
+  }
+  for(;i<sy.length;i++)h+=`<span class="chip over">+<i>${esc(sy[i])}</i></span>`;
+  return h;
+}
+function countHTML(notes,text,free){
+  const n=splitLine(text||'').length,tg=noteTok(notes).filter(t=>t!=='·').length;
+  if(free||!tg)return{c:'free',t:n+' syl'};
+  const d=n-tg;return{c:!n?'free':d===0?'ok':Math.abs(d)===1?'near':'off',t:n+' / '+tg};
+}
+function renderTabs(){
+  $('#tabs').innerHTML=SONGS.map((s,i)=>`<button class="tab" role="tab" aria-selected="${i===cur}" data-i="${i}">${esc(s.title)}</button>`).join('');
+}
+function renderStrip(){
+  const s=SONGS[cur],len=s.secs[s.secs.length-1].e;
+  $('#strip').innerHTML=s.secs.map(x=>`<div class="seg${x.sung?' sung':''}" data-t="${x.t}" style="width:${(x.e-x.t)/len*100}%" title="${esc(x.name)} ${fmt(x.t)}"><b>${esc(x.name)}</b></div>`).join('')+'<div class="head" id="head"></div>';
+}
+function renderSong(){
+  const s=SONGS[cur];
+  $('#sTitle').textContent=s.title;$('#sSub').textContent=s.sub;
+  renderTabs();renderStrip();
+  const ab=get(s.id+'_about');$('#aboutTxt').value=ab.notes||'';$('#aboutTxt').placeholder=s.aboutPh||'The idea, the story, who\'s speaking, the one image the song keeps coming back to…';$('#aboutLbl').textContent='What is '+s.title+' about?';
+  $('#secs').innerHTML=s.secs.map(x=>{
+    if(!x.sung)return `<div class="card inst"><h3>${esc(x.name)}</h3><span class="when">${s.noAudio?'':fmt(x.t)}</span><p>${esc(x.desc)}</p></div>`;
+    const k=key(s,x),st=get(k);
+    const rows=x.lines.map((l,j)=>{const tx=st.lines[j]||'';const c=countHTML(l.notes,tx,x.free);
+      return `<div class="row"><div class="notes" id="n-${k}-${j}"><span class="ln">${j+1}</span>${x.free?'<span class="chip"><i>free flow</i></span>':chipsHTML(l.notes,tx)}</div>
+      <div class="inp"><input data-k="${k}" data-j="${j}" value="${esc(tx)}" placeholder="Line ${j+1}" aria-label="${esc(x.name)} line ${j+1}" autocomplete="off" spellcheck="true"><span class="cnt ${c.c}" id="c-${k}-${j}">${c.t}</span></div></div>`}).join('');
+    return `<section class="card" id="sec-${k}"><div class="ch"><h3>${esc(x.name)}</h3>${s.noAudio?'':`<span class="when">${fmt(x.t)}–${fmt(x.e)} <button class="go" data-t="${x.t}">Play from here</button></span>`}</div>
+      <p class="hint">${esc(x.hint)}</p>${rows}
+      <div class="foot"><textarea data-k="${k}" data-f="notes" placeholder="Notes for this section: alternatives, ideas, questions for me">${esc(st.notes||'')}</textarea>
+      <select data-k="${k}" data-f="status" aria-label="Status"><option value="draft">Draft</option><option value="review">Ready for review</option><option value="final">Final</option></select></div>
+      <div id="r-${k}"></div></section>`}).join('');
+  for(const sel of document.querySelectorAll('select[data-f=status]'))sel.value=get(sel.dataset.k).status||'draft';
+  renderReviews();
+}
+function renderReviews(){
+  const s=SONGS[cur];
+  for(const x of s.secs){if(!x.sung)continue;const k=key(s,x),el=document.getElementById('r-'+k);if(!el)continue;
+    const r=review[k];el.innerHTML='';
+    if(r&&r.comment){const d=document.createElement('div');d.className='rev';const b=document.createElement('b');b.textContent="Review";d.append(b,document.createTextNode(String(r.comment)));el.append(d)}}
+}
+function setAudio(keepTime){
+  const s=SONGS[cur],t=keepTime?audio.currentTime:0,was=!audio.paused;
+  const b=$('#ref');b.disabled=!s.ref;b.textContent=!s.ref?'No vocal ref yet':useRef?'Vocal ref on':'Vocal ref off';b.classList.toggle('on',!!s.ref&&useRef);
+  const sb=$('#solo');sb.disabled=!s.vox;sb.textContent=s.vox?'Vocal only':'No isolated vocal';sb.classList.toggle('on',solo&&!!s.vox);sb.setAttribute('aria-pressed',solo&&!!s.vox);
+  for(const id of ['#play','#loop'])$(id).disabled=!s.bed;
+  if(!s.bed){audio.pause();audio.removeAttribute('src');audio.load();$('#play').textContent='Play';$('#time').textContent='No music yet';return}
+  audio.src=solo&&s.vox?s.vox:(useRef&&s.ref?s.ref:s.bed);if(!keepTime)$('#time').textContent='0:00 / '+fmt(s.secs[s.secs.length-1].e);
+  if(keepTime){audio.addEventListener('loadedmetadata',()=>{audio.currentTime=t;if(was)audio.play().catch(()=>{})},{once:true})}
+  $('#play').textContent='Play';
+}
+function secAt(t){const s=SONGS[cur];return s.secs.find(x=>t>=x.t&&t<x.e)||s.secs[s.secs.length-1]}
+function tick(){
+  const s=SONGS[cur],len=s.secs[s.secs.length-1].e,t=audio.currentTime||0;if(!s.bed)return;
+  if(loop){const x=secAt(loop.t+0.01);if(t>=x.e-0.05||t<x.t-0.5){audio.currentTime=x.t}}
+  const h=document.getElementById('head');if(h)h.style.left=Math.min(100,t/len*100)+'%';
+  $('#time').textContent=fmt(t)+' / '+fmt(len);
+  const cs=secAt(t);document.querySelectorAll('.seg').forEach(g=>g.classList.toggle('cur',+g.dataset.t===cs.t));
+}
+function jump(t,play=true){if(!SONGS[cur].bed)return;audio.currentTime=t;if(loop)loop={t};if(play)audio.play().then(()=>$('#play').textContent='Pause').catch(()=>{})}
+function persistLocal(){try{const o={};for(const k in store)if(store[k]&&store[k]._t)o[k]=store[k];localStorage.setItem('lyricroomWeb',JSON.stringify(o))}catch(e){}}
+function save(k){
+  if(store[k])store[k]._t=Date.now();persistLocal();$('#sync').textContent=db?'Saving…':'Saved on this device only';
+  clearTimeout(timers[k]);timers[k]=setTimeout(()=>{
+    if(!db)return;const [song,...rest]=k.split('_');const body={...get(k),song,section:rest.join('_'),updatedAt:new Date().toISOString()};
+    chain[k]=(chain[k]||Promise.resolve()).then(()=>db.doc('lyrics/'+k).set(body)).then(()=>{$('#sync').textContent='All changes saved'}).catch(e=>{$('#sync').textContent='Could not save to the page ('+(e&&e.code||'error')+'), kept on this device'});
+  },900);
+}
+document.addEventListener('input',e=>{
+  const el=e.target;
+  if(el.id==='aboutTxt'){const k=SONGS[cur].id+'_about';get(k).notes=el.value;save(k);return}
+  const k=el.dataset.k;if(!k)return;const st=get(k);
+  if(el.dataset.f==='notes'){st.notes=el.value;save(k);return}
+  if(el.dataset.j!==undefined){
+    const j=+el.dataset.j;st.lines[j]=el.value;const s=SONGS[cur],x=s.secs.find(q=>key(s,q)===k),l=x.lines[j];
+    if(!x.free)document.getElementById(`n-${k}-${j}`).innerHTML=`<span class="ln">${j+1}</span>`+chipsHTML(l.notes,el.value);
+    const c=countHTML(l.notes,el.value,x.free),ce=document.getElementById(`c-${k}-${j}`);ce.className='cnt '+c.c;ce.textContent=c.t;save(k);
+  }
+});
+document.addEventListener('change',e=>{const el=e.target;if(el.dataset.f==='status'){get(el.dataset.k).status=el.value;save(el.dataset.k)}});
+document.addEventListener('click',e=>{
+  const tb=e.target.closest('.tab');if(tb){cur=+tb.dataset.i;audio.pause();loop=false;$('#loop').classList.remove('on');$('#loop').setAttribute('aria-pressed','false');renderSong();setAudio(false);bSong();try{localStorage.setItem('lyricroomSong',SONGS[cur].id)}catch(x){}return}
+  const go=e.target.closest('.go');if(go){bStop();jump(+go.dataset.t);return}
+  const sg=e.target.closest('#strip');if(sg){const r=sg.getBoundingClientRect(),s=SONGS[cur],len=s.secs[s.secs.length-1].e;const seg=e.target.closest('.seg');jump(seg?+seg.dataset.t:(e.clientX-r.left)/r.width*len);return}
+});
+$('#play').onclick=()=>{if(!SONGS[cur].bed)return;bStop();if(audio.paused){audio.play().then(()=>$('#play').textContent='Pause').catch(()=>{$('#time').textContent='Tap again to play'})}else{audio.pause();$('#play').textContent='Play'}};
+$('#ref').onclick=()=>{useRef=!useRef;const b=$('#ref');b.textContent=useRef?'Vocal ref on':'Vocal ref off';b.classList.toggle('on',useRef);b.setAttribute('aria-pressed',useRef);setAudio(true)};
+$('#solo').onclick=()=>{solo=!solo;setAudio(true)};
+$('#loop').onclick=()=>{loop=loop?false:{t:audio.currentTime||0};const b=$('#loop');b.classList.toggle('on',!!loop);b.setAttribute('aria-pressed',!!loop);b.textContent=loop?'Looping '+secAt(loop.t).name:'Loop section'};
+audio.addEventListener('timeupdate',tick);audio.addEventListener('ended',()=>$('#play').textContent='Play');
+$('#copy').onclick=()=>{
+  const out=[];for(const s of SONGS){out.push('== '+s.title+' ==');const ab=get(s.id+'_about').notes;if(ab)out.push('About: '+ab);
+    for(const x of s.secs){if(!x.sung)continue;const st=get(key(s,x));const ls=(st.lines||[]).map(v=>v||'');if(!ls.some(Boolean)&&!st.notes)continue;
+      out.push('','['+x.name+']');ls.forEach(v=>out.push(v));if(st.notes)out.push('(notes: '+st.notes+')')}out.push('')}
+  const txt=out.join('\n');const d=$('#dump');d.value=txt;
+  navigator.clipboard.writeText(txt).then(()=>{$('#copyMsg').textContent='Copied'}).catch(()=>{d.style.display='block';d.select();$('#copyMsg').textContent='Select and copy below'});
+};
+try{const t=SONGS.findIndex(q=>q.id===localStorage.getItem('lyricroomSong'));if(t>=0)cur=t}catch(e){}
+renderSong();setAudio(false);
+(async()=>{
+  const giveUp=setTimeout(()=>{if(!db)$('#sync').textContent='Saving on this device only for now'},10000);
+  db=null;
+  if(!db){clearTimeout(giveUp);$('#sync').textContent='Edits here save on this device only';return}
+  $('#sync').textContent='Loading saved lyrics…';
+  db.collection('lyrics').onSnapshot(q=>{clearTimeout(giveUp);
+    let changed=false;
+    for(const d of q.docs){const v=d.data();if(!v)continue;const k=d.id;
+      const active=document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.k===k;
+      if(timers[k]&&active)continue;
+      store[k]={lines:Array.isArray(v.lines)?v.lines.map(x=>String(x??'')):[],notes:String(v.notes??''),status:String(v.status||'draft')};changed=true}
+    if(changed){persistLocal();const ae=document.activeElement;if(!(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA')))renderSong()}
+    if(!q.metadata.fromCache)$('#sync').textContent='All changes saved';
+  },e=>{$('#sync').textContent='Saving on this device only ('+(e&&e.code||'error')+')'});
+  db.collection('review').onSnapshot(q=>{for(const d of q.docs){const v=d.data();if(v)review[d.id]={comment:String(v.comment??'')}}renderReviews()},()=>{});
+})();
+/* ---------- Vocal booth: live tune, record or load a take, tune it to a key, hear it with the backing, save it ---------- */
+const B={takes:{},keys:{},buf:{},gtr:null,gk:null,playing:null,rec:null,live:null,pos:0,raw:false,wk:null,job:0,wait:{},mods:{},dl:undefined,busy:0};
+const bE=id=>document.getElementById(id);
+let bctx=null;
+const SCALES={maj:[0,2,4,5,7,9,11],min:[0,2,3,5,7,8,10],dor:[0,2,3,5,7,9,10],phr:[0,1,3,5,7,8,10],mix:[0,2,4,5,7,9,10],chr:[0,1,2,3,4,5,6,7,8,9,10,11]};
+const SCNAME={maj:'major',min:'minor',dor:'Dorian',phr:'Phrygian',mix:'Mixolydian'};
+const ROOTS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+const SONGKEY={but:[2,'min'],sys:[4,'phr'],psy:[4,'phr'],int:[4,'min'],bal:[6,'min'],orc:[0,'maj'],mel:[0,'maj'],s1:[4,'phr'],lc:[0,'chr']};
+function bSay(t){bE('bState').textContent=t}
+function bMsg(t){bE('bMsg').textContent=t}
+function bTake(){return B.takes[SONGS[cur].id]||null}
+function bKey(){const k=B.keys[SONGS[cur].id];if(k)return k;const d=SONGKEY[SONGS[cur].id]||[0,'chr'];return {root:d[0],sc:d[1]}}
+function bScale(){const k=bKey(),sc=k.sc==='guide'?'chr':k.sc;return SCALES[sc].map(i=>(i+k.root)%12)}
+function bKeyName(){const k=bKey();return k.sc==='chr'?'the nearest note':k.sc==='guide'?'the guide melody':ROOTS[k.root]+' '+SCNAME[k.sc]}
+function bWorker(){
+  if(!B.wk){B.wk=new Worker('booth-worker.js');
+    B.wk.onmessage=e=>{const w=B.wait[e.data.id];if(!w)return;delete B.wait[e.data.id];e.data.err?w.rej(new Error(e.data.err)):w.res(e.data)};
+    B.wk.onerror=()=>{for(const k in B.wait){B.wait[k].rej(new Error('worker failed'));delete B.wait[k]}}}
+  return B.wk}
+function bCall(msg,tr){return new Promise((res,rej)=>{const id=++B.job;B.wait[id]={res,rej};bWorker().postMessage({...msg,id},tr||[])})}
+async function bAc(){if(!bctx)bctx=new (window.AudioContext||window.webkitAudioContext)();if(bctx.state==='suspended')await bctx.resume();return bctx}
+async function bMod(name){const c=await bAc();if(!B.mods[name]){await c.audioWorklet.addModule(name);B.mods[name]=true}return c}
+async function bLoad(url){
+  if(B.buf[url])return B.buf[url];
+  const c=await bAc(),r=await fetch(url);if(!r.ok)throw new Error('could not load the audio ('+r.status+')');
+  const b=await c.decodeAudioData(await r.arrayBuffer());B.buf[url]=b;return b}
+function bMono(b){const n=b.length,ch=b.numberOfChannels,x=new Float32Array(n);for(let c=0;c<ch;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)x[i]+=d[i]/ch}return x}
+async function bGuide(s,quiet){
+  if(!s.vox)return null;if(B.gk===s.id&&B.gtr)return B.gtr;
+  if(!quiet)bSay('Reading the guide melody…');const b=await bLoad(s.vox),x=bMono(b);
+  const r=await bCall({type:'guide',key:s.id,x,sr:b.sampleRate},[x.buffer]);B.gk=s.id;B.gtr=r;return r}
+const bTau=v=>0.002+Math.pow(v/100,2)*0.25;
+const bSpdName=v=>v<12?'Robot':v<40?'Fast':v<75?'Natural':'Gentle';
+function bStart(){const t=bTake();return t?t.start+(+bE('bNudge').value||0)/1000:0}
+async function bMic(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('no microphone here');
+  return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+function bFromOpts(){
+  const s=SONGS[cur];
+  bE('bFrom').innerHTML='<option value="0">the start</option>'+s.secs.filter(x=>x.sung&&x.lines&&x.lines.length).map(x=>`<option value="${x.t}">${esc(x.name)} (${fmt(x.t)})</option>`).join('')}
+function bButtons(){
+  const s=SONGS[cur],t=bTake(),has=!!t,ok=!!s.bed;
+  bE('bRec').disabled=!ok&&!B.rec;bE('bPlay').disabled=!has||!ok;bE('bRaw').disabled=!has;
+  bE('bAuto').disabled=!has||!s.vox;bE('bSaveV').disabled=!has||!t.tuned;bE('bSaveM').disabled=!has||!t.tuned||!ok;
+  bE('bScale').options[6].disabled=!s.vox;bE('bGuide').disabled=!s.vox;
+  bE('bPlay').textContent=B.playing?'Stop':'Play take';
+  bE('bRaw').textContent=B.raw?'Hearing it raw':'Hear it raw';bE('bRaw').classList.toggle('on',B.raw);bE('bRaw').setAttribute('aria-pressed',B.raw);
+  const lv=bE('bLive');lv.textContent=B.live?'Live tune on':'Live tune';lv.classList.toggle('on',!!B.live);lv.classList.toggle('live',!!B.live);lv.setAttribute('aria-pressed',!!B.live)}
+function bSong(){
+  bStop();if(B.rec)bRecStop(true);
+  const s=SONGS[cur],k=bKey();bFromOpts();bE('bRoot').value=k.root;bE('bScale').value=k.sc;bE('bRoot').disabled=k.sc==='chr'||k.sc==='guide';
+  B.pos=bTake()?Math.max(0,bTake().start-1):0;bE('bNudge').value=bTake()?bTake().nudge||0:0;
+  if(B.live){bLiveParams();bGuide(s,true).then(()=>bDraw()).catch(()=>{})}
+  if(B.live)bSay('Live tune on, in '+bKeyName()+'.');
+  else if(bTake())bSay('Your last take on '+s.title+' is still here.');
+  else bSay('Headphones on. Live tune, record over the backing, or choose a take.');
+  bButtons();bDraw()}
+async function bSetTake(x,sr,start,label){
+  const s=SONGS[cur],t={x,sr,start,label,nudge:0,tr:null,tuned:null,tm:null};B.takes[s.id]=t;bE('bNudge').value=0;
+  B.pos=Math.max(0,start-1);bButtons();
+  try{bSay('Reading your pitch…');const r=await bCall({type:'take',x:x.slice(),sr});t.tr=r;await bTune()}
+  catch(e){bSay('Could not read that take: '+e.message)}}
+let bTuneT=null;
+function bTuneSoon(){clearTimeout(bTuneT);bTuneT=setTimeout(()=>bTune(),250)}
+async function bTune(pre){
+  const s=SONGS[cur],t=bTake();if(!t||!t.tr)return;
+  const n=++B.busy,k=bKey(),follow=k.sc==='guide'&&!!s.vox;
+  try{
+    const g=await bGuide(s,!follow).catch(()=>null);
+    if(n!==B.busy)return;
+    bSay('Tuning…');
+    const r=await bCall({type:'tune',key:g?s.id:null,start:bStart(),mode:follow&&g?'guide':'key',scale:bScale(),amount:bE('bAmt').value/100,tau:bTau(+bE('bSpd').value)});
+    if(n!==B.busy||bTake()!==t)return;
+    t.tuned=r.y;t.tm=r.tm;
+    let sum=0,cnt=0;for(let i=0;i<r.tm.length;i++){const m=t.tr.midi[i];if(m===m&&r.tm[i]===r.tm[i]){sum+=Math.abs(r.tm[i]-m);cnt++}}
+    const cents=cnt?Math.round(sum/cnt*100):0;
+    bSay((pre?pre+' ':'')+(cnt?'Tuned to '+bKeyName()+': your notes moved '+cents+' cents on average. Press Play take, then Hear it raw to compare.':'I couldn\u2019t hear any sung notes in that take. Is it the vocal on its own, and loud enough?'));
+    bButtons();bDraw();if(B.playing){const p=B.pos;bStop();B.pos=p;bPlay()}
+  }catch(e){bSay('Tuning failed: '+e.message)}}
+function bKeyChanged(){
+  const s=SONGS[cur];B.keys[s.id]={root:+bE('bRoot').value,sc:bE('bScale').value};
+  bE('bRoot').disabled=bE('bScale').value==='chr'||bE('bScale').value==='guide';
+  if(B.live)bLiveParams();
+  if(bTake())bTune();else{if(B.live)bSay('Live tune on, in '+bKeyName()+'.');bDraw()}}
+/* live tune: hear yourself tuned through headphones, no recording */
+function bLiveParams(){if(B.live)B.live.node.port.postMessage({scale:bScale(),amount:bE('bAmt').value/100,tau:bTau(+bE('bSpd').value)})}
+async function bLive(){
+  if(B.live){bLiveStop();return}
+  const ready=bAc();bE('bMic').hidden=true;
+  let stream;try{stream=await bMic()}catch(e){bNoMic();return}
+  try{
+    await ready;const c=await bMod('booth-live.js'),s=SONGS[cur];
+    const src=c.createMediaStreamSource(stream),node=new AudioWorkletNode(c,'booth-live',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:'explicit'});
+    const gain=c.createGain();gain.gain.value=bE('bVox').value/100;src.connect(node).connect(gain).connect(c.destination);
+    B.live={stream,src,node,gain,hist:[],raf:0};bLiveParams();
+    node.port.onmessage=e=>{const L=B.live;if(!L)return;const q=e.data,now=performance.now()/1000;
+      L.hist.push({m:q.m,t:q.t,tw:now,ts:audio.paused?null:audio.currentTime});
+      while(L.hist.length&&now-L.hist[0].tw>30)L.hist.shift()};
+    bSay('Live tune on, in '+bKeyName()+'. Sing: you\u2019ll hear yourself tuned. Press Play at the top to sing along with the song.');
+    bButtons();bGuide(s,true).then(()=>bDraw()).catch(()=>{});
+    const loop=()=>{if(!B.live)return;if(!B.playing&&!B.rec)bDraw();B.live.raf=requestAnimationFrame(loop)};B.live.raf=requestAnimationFrame(loop)
+  }catch(e){try{stream.getTracks().forEach(t=>t.stop())}catch(x){}B.live=null;bButtons();bSay('Could not start live tune: '+e.message)}}
+function bLiveStop(){const L=B.live;if(!L)return;B.live=null;cancelAnimationFrame(L.raf);
+  try{L.stream.getTracks().forEach(t=>t.stop());L.src.disconnect();L.node.disconnect();L.gain.disconnect()}catch(e){}
+  bButtons();bSay('Live tune off.');bDraw()}
+/* playback */
+function bStop(){const p=B.playing;if(!p)return;B.playing=null;for(const n of p.nodes){try{n.stop()}catch(e){}}cancelAnimationFrame(p.raf);bButtons()}
+async function bPlay(){
+  if(B.playing){bStop();bSay('Stopped. Press Play take to carry on from here.');return}
+  const s=SONGS[cur],t=bTake();if(!t||!s.bed)return;
+  const c=await bAc();audio.pause();$('#play').textContent='Play';
+  bSay('Loading the backing…');
+  const bed=await bLoad(s.bed),gd=s.vox?await bLoad(s.vox).catch(()=>null):null;
+  const len=bed.duration;if(B.pos>=len-0.5)B.pos=Math.max(0,t.start-1);
+  const T0=B.pos,t0=c.currentTime+0.08,nodes=[],gains={};
+  const add=(buf,g,off,when,name)=>{const src=c.createBufferSource();src.buffer=buf;const gn=c.createGain();gn.gain.value=g;src.connect(gn).connect(c.destination);src.start(when,Math.max(0,off));nodes.push(src);gains[name]=gn};
+  add(bed,bE('bBed').value/100,T0,t0,'bed');
+  if(gd)add(gd,bE('bGuide').value/100,T0,t0,'guide');
+  const vx=B.raw||!t.tuned?t.x:t.tuned,vb=c.createBuffer(1,vx.length,t.sr);vb.copyToChannel(vx,0);
+  const vs=bStart();
+  if(T0<vs)add(vb,bE('bVox').value/100,0,t0+(vs-T0),'vox');else if(T0-vs<vb.duration)add(vb,bE('bVox').value/100,T0-vs,t0,'vox');
+  B.playing={t0,T0,nodes,gains,raf:0,len};
+  bSay(B.raw?'Playing your raw take.':'Playing your tuned take.');bButtons();
+  const step=()=>{const p=B.playing;if(!p)return;B.pos=p.T0+(c.currentTime-p.t0);
+    if(B.pos>=p.len){bStop();B.pos=Math.max(0,t.start-1);bDraw();return}
+    bDraw();p.raf=requestAnimationFrame(step)};
+  B.playing.raf=requestAnimationFrame(step)}
+function bGain(name,v){for(const p of[B.playing,B.rec])if(p&&p.gains&&p.gains[name])p.gains[name].gain.value=v;if(name==='vox'&&B.live)B.live.gain.gain.value=v}
+/* recording */
+async function bRec(){
+  if(B.rec){bRecStop();return}
+  const s=SONGS[cur];if(!s.bed)return;
+  const ready=bAc();bE('bMic').hidden=true;
+  let stream;try{stream=await bMic()}catch(e){bNoMic();return}
+  try{
+    bStop();await ready;const c=await bMod('booth-rec.js');audio.pause();$('#play').textContent='Play';
+    bSay('Loading the backing…');
+    const bed=await bLoad(s.bed),gd=s.vox?await bLoad(s.vox).catch(()=>null):null;
+    const from=+bE('bFrom').value||0,T0=Math.max(0,from-4);
+    const src=c.createMediaStreamSource(stream),node=new AudioWorkletNode(c,'booth-rec',{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:'explicit'});
+    const sink=c.createGain();sink.gain.value=0;src.connect(node).connect(sink).connect(c.destination);
+    const chunks=[],meter=bE('bMeter').firstChild;let peak=0;
+    node.port.onmessage=e=>{chunks.push(e.data);const d=e.data.d;for(let i=0;i<d.length;i+=8){const v=Math.abs(d[i]);if(v>peak)peak=v}};
+    const t0=c.currentTime+0.25,nodes=[],gains={};
+    const add=(buf,g,name)=>{const sn=c.createBufferSource();sn.buffer=buf;const gn=c.createGain();gn.gain.value=g;sn.connect(gn).connect(c.destination);sn.start(t0,T0);nodes.push(sn);gains[name]=gn};
+    add(bed,bE('bBed').value/100,'bed');if(gd)add(gd,bE('bGuide').value/100,'guide');
+    const tr=stream.getAudioTracks()[0],st=tr&&tr.getSettings?tr.getSettings():{};
+    const lat=(c.outputLatency||0)+(c.baseLatency||0)+(typeof st.latency==='number'?st.latency:0.01);
+    B.rec={stream,src,node,sink,chunks,t0,T0,nodes,gains,lat,len:bed.duration,raf:0};
+    bE('bRec').textContent='Stop recording';bE('bRec').classList.add('live');bE('bMeter').hidden=false;bButtons();
+    bGuide(s,true).catch(()=>{});
+    const tick=()=>{const r=B.rec;if(!r)return;const now=r.T0+(c.currentTime-r.t0);B.pos=Math.max(0,now);
+      bSay(now<from?'Get ready… '+Math.ceil(from-now):'Recording · '+fmt(now));meter.style.width=Math.min(100,peak*140)+'%';meter.style.background=peak>0.9?'var(--acc)':'var(--ok)';peak*=0.85;
+      if(now>=r.len){bRecStop();return}bDraw();r.raf=requestAnimationFrame(tick)};
+    B.rec.raf=requestAnimationFrame(tick)
+  }catch(e){try{stream.getTracks().forEach(t=>t.stop())}catch(x){}B.rec=null;bSay('Could not start recording: '+e.message)}}
+function bRecStop(quiet){
+  const r=B.rec;if(!r)return;B.rec=null;cancelAnimationFrame(r.raf);
+  try{r.node.port.postMessage('stop')}catch(e){}
+  for(const n of r.nodes){try{n.stop()}catch(e){}}
+  try{r.stream.getTracks().forEach(t=>t.stop());r.src.disconnect();r.node.disconnect()}catch(e){}
+  bE('bRec').textContent='Record';bE('bRec').classList.remove('live');bE('bMeter').hidden=true;
+  if(quiet||!r.chunks.length){bButtons();if(!quiet)bSay('Nothing was recorded.');return}
+  const sr=bctx.sampleRate,F0=r.chunks[0].f,n=r.chunks.reduce((a,q)=>a+q.d.length,0),x=new Float32Array(n);let o=0;
+  for(const q of r.chunks){x.set(q.d,o);o+=q.d.length}
+  bSetTake(x,sr,r.T0+(F0/sr-r.t0)-r.lat,'Recorded take')}
+async function bNoMic(){
+  const el=bE('bMic');el.hidden=false;
+  el.textContent='The microphone is blocked. Allow it for this site (tap the lock or settings icon next to the address bar), then reload the page.'}
+/* the pitch graph */
+const bProbe=document.createElement('span');bProbe.hidden=true;document.body.append(bProbe);
+function bCol(v){bProbe.style.color='var('+v+')';return getComputedStyle(bProbe).color}
+function bDraw(){
+  const cv=bE('bGraph');if(!cv||!cv.clientWidth)return;
+  const w=cv.clientWidth,h=cv.clientHeight,dpr=window.devicePixelRatio||1;
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+  const s=SONGS[cur],t=bTake(),st=bStart(),span=w<500?7:12;
+  const liveView=!!B.live&&!B.playing&&!B.rec,wall=liveView&&audio.paused;
+  const now=liveView?(wall?performance.now()/1000:audio.currentTime):B.pos;
+  const a=now-span*(wall?0.85:liveView?0.45:0.3),b=a+span;
+  const guide=!wall&&B.gtr&&B.gk===s.id?B.gtr:null;
+  const run=(tr,off,ys,cb)=>{if(!tr)return;const i0=Math.max(0,Math.floor((a-off-tr.t0)/tr.hop)),i1=Math.min(ys.length-1,Math.ceil((b-off-tr.t0)/tr.hop));for(let i=i0;i<=i1;i++)cb(off+tr.t0+i*tr.hop,ys[i])};
+  const lp=[];if(B.live)for(const q of B.live.hist){const x=wall?q.tw:q.ts;if(x!=null&&x>=a&&x<=b)lp.push({x,m:q.m,t:q.t})}
+  const vals=[];
+  if(guide)run(guide,0,guide.midi,(x,m)=>{if(m===m)vals.push(m)});
+  if(!wall&&t&&t.tr)run(t.tr,st,t.tr.midi,(x,m)=>{if(m===m)vals.push(m)});
+  for(const q of lp)if(q.m===q.m)vals.push(q.m);
+  let lo=52,hi=72;
+  if(vals.length>4){vals.sort((p,q)=>p-q);lo=Math.floor(vals[Math.floor(vals.length*0.02)])-2;hi=Math.ceil(vals[Math.floor(vals.length*0.98)])+2;if(hi-lo<12){const m=(hi+lo)/2;lo=Math.floor(m-6);hi=lo+12}}
+  const X=x=>(x-a)/(b-a)*w,Y=m=>h-8-(m-lo)/(hi-lo)*(h-16);
+  const NN=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'],sc=bKey().sc==='guide'&&guide?guide.scale:bScale();
+  g.font='12px "Familjen Grotesk",system-ui,sans-serif';g.textBaseline='middle';
+  const cLine=bCol('--line'),cMute=bCol('--mute'),cSage=bCol('--sage'),cAcc=bCol('--acc'),cInk=bCol('--ink');
+  for(let m=Math.ceil(lo);m<=hi;m++){const pc=((m%12)+12)%12,inS=sc.includes(pc),y=Y(m);
+    g.strokeStyle=cLine;g.globalAlpha=inS?1:0.3;g.lineWidth=inS?1.2:1;g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke();
+    if(inS&&(hi-lo<=16||pc===sc[0])){g.globalAlpha=1;g.fillStyle=cMute;g.fillText(NN[pc]+(Math.floor(m/12)-1),4,y)}}
+  g.globalAlpha=1;g.lineCap='round';g.lineJoin='round';
+  const line=(tr,off,ys,col,lw)=>{if(!tr||!ys)return;g.strokeStyle=col;g.lineWidth=lw;g.beginPath();let on=false;
+    run(tr,off,ys,(x,m)=>{if(m!==m){on=false;return}const px=X(x),py=Y(m);if(on)g.lineTo(px,py);else{g.moveTo(px,py);on=true}});g.stroke()};
+  if(guide)line(guide,0,guide.midi,cSage,5);
+  if(!wall&&t&&t.tr){line(t.tr,st,t.tr.midi,cMute,1.5);if(t.tm&&!B.raw)line(t.tr,st,t.tm,cAcc,2.5)}
+  const trail=(key,col,lw)=>{g.strokeStyle=col;g.lineWidth=lw;g.beginPath();let on=false,px0=-1;
+    for(const q of lp){const m=q[key];if(m!==m||(on&&q.x-px0>0.12)){on=false;if(m!==m)continue}const px=X(q.x),py=Y(m);if(on)g.lineTo(px,py);else{g.moveTo(px,py);on=true}px0=q.x}g.stroke()};
+  if(lp.length){trail('m',cMute,1.5);trail('t',cAcc,2.5)}
+  const px=X(now);g.strokeStyle=cInk;g.lineWidth=2;g.beginPath();g.moveTo(px,0);g.lineTo(px,h);g.stroke();
+  if(!t&&!guide&&!lp.length){g.fillStyle=cMute;g.textAlign='center';g.fillText(B.live?'Sing, and your pitch shows here':'Your voice and the guide melody show here',w/2,h/2);g.textAlign='start'}
+  const len=s.secs[s.secs.length-1].e;let lt='';
+  if(B.live){const q=B.live.hist[B.live.hist.length-1];if(q&&q.m===q.m&&performance.now()/1000-q.tw<0.3){const nm=v=>NN[((Math.round(v)%12)+12)%12]+(Math.floor(Math.round(v)/12)-1),c=Math.round((q.m-Math.round(q.m))*100);lt='You: '+nm(q.m)+' '+(c>=0?'+':'\u2212')+Math.abs(c)+'\u00a2 \u2192 '+nm(q.t)}else lt='Listening\u2026'}
+  bE('bTime').textContent=wall?lt:(lt?lt+' \u00b7 ':'')+fmt(now)+' / '+fmt(len)}
+/* saving */
+async function bLame(){
+  if(window.lamejs)return window.lamejs;
+  for(const u of['https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js','https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js','https://unpkg.com/lamejs@1.2.1/lame.min.js']){
+    try{await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=u;sc.onload=res;sc.onerror=rej;document.head.append(sc)});if(window.lamejs)return window.lamejs}catch(e){}}
+  throw new Error('the mp3 encoder would not load')}
+async function bMp3(chs,sr){
+  const lj=await bLame(),enc=new lj.Mp3Encoder(chs.length,sr,192),out=[],n=chs[0].length,blk=1152;
+  const toI=(x,a,b)=>{const y=new Int16Array(b-a);for(let i=a;i<b;i++){const v=Math.max(-1,Math.min(1,x[i]));y[i-a]=v<0?v*32768:v*32767}return y};
+  for(let i=0,k=0;i<n;i+=blk,k++){const e=Math.min(n,i+blk);const buf=chs.length>1?enc.encodeBuffer(toI(chs[0],i,e),toI(chs[1],i,e)):enc.encodeBuffer(toI(chs[0],i,e));if(buf.length)out.push(new Uint8Array(buf));
+    if(k%400===399){bMsg('Encoding… '+Math.round(i/n*100)+'%');await new Promise(r=>setTimeout(r))}}
+  const f=enc.flush();if(f.length)out.push(new Uint8Array(f));return new Blob(out,{type:'audio/mpeg'})}
+async function bSave(mix){
+  const s=SONGS[cur],t=bTake();if(!t||!t.tuned)return;
+  try{
+    if(B.dl===undefined)B.dl=null;
+    if(!B.dl)B.dl={save:async({filename,data})=>{const u=URL.createObjectURL(data),a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}};
+    bMsg('Preparing…');const sr=t.sr,off=Math.round(bStart()*sr),voc=t.tuned,gv=bE('bVox').value/100;
+    let chs;
+    if(!mix){const n=Math.max(0,off)+voc.length-Math.max(0,-off),y=new Float32Array(Math.max(1,n));y.set(off>=0?voc:voc.subarray(-off),Math.max(0,off));chs=[y]}
+    else{const bed=await bLoad(s.bed),gb=bE('bBed').value/100,n=bed.length;chs=[0,1].map(c=>{const d=bed.getChannelData(Math.min(c,bed.numberOfChannels-1)),y=new Float32Array(n);
+        for(let i=0;i<n;i++){const j=i-off;y[i]=d[i]*gb+(j>=0&&j<voc.length?voc[j]*gv:0)}return y})}
+    const blob=await bMp3(chs,sr);bMsg('Saving…');
+    const name=s.title.replace(/[^A-Za-z0-9 ._-]/g,'')+(mix?' - mix with tuned vocal.mp3':' - tuned vocal.mp3');
+    await B.dl.save({filename:name,data:blob});bMsg(mix?'Mix saved.':'Tuned vocal saved. It starts at the top of the song, so it lines up with the backing at bar 1.')
+  }catch(e){bMsg(e&&e.code==='declined'?'Not saved.':'Could not save: '+(e&&(e.message||e.code)||'error'))}}
+/* wiring */
+bE('bRec').onclick=bRec;
+bE('bLive').onclick=bLive;
+bE('bPlay').onclick=bPlay;
+bE('bRaw').onclick=()=>{B.raw=!B.raw;bButtons();bDraw();if(B.playing){const p=B.pos;bStop();B.pos=p;bPlay()}};
+bE('bFileLbl').onclick=()=>{bAc().catch(()=>{})};
+bE('bFileLbl').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();bE('bFile').click()}};
+bE('bFile').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+  try{bStop();bSay('Opening '+f.name+'…');const c=await bAc();const b=await c.decodeAudioData(await f.arrayBuffer());
+    await bSetTake(bMono(b),b.sampleRate,0,f.name);
+    if(SONGS[cur].vox)bSay(bE('bState').textContent+' If it\u2019s out of time, press Auto-sync.')}
+  catch(err){bSay('Could not open that file. Try a WAV or MP3.')}};
+bE('bAuto').onclick=async()=>{const s=SONGS[cur],t=bTake();if(!t||!s.vox)return;
+  try{await bGuide(s);bSay('Finding where your take sits…');const r=await bCall({type:'sync',key:s.id});
+    if(r.score<0.25){bSay('Couldn\u2019t match the take to the guide melody, so it stays where it was.');return}
+    t.start=r.start;t.nudge=0;bE('bNudge').value=0;B.pos=Math.max(0,r.start-1);bTune('Synced: your take starts at '+fmt(r.start)+'.')}
+  catch(e){bSay('Auto-sync failed: '+e.message)}};
+bE('bNudge').oninput=()=>{const t=bTake();if(t)t.nudge=+bE('bNudge').value||0;bDraw();bTuneSoon()};
+bE('bRoot').onchange=bKeyChanged;
+bE('bScale').onchange=bKeyChanged;
+bE('bAmt').oninput=()=>{bE('oAmt').textContent=bE('bAmt').value+'%';bLiveParams();bTuneSoon()};
+bE('bSpd').oninput=()=>{bE('oSpd').textContent=bSpdName(+bE('bSpd').value);bLiveParams();bTuneSoon()};
+bE('bVox').oninput=()=>bGain('vox',bE('bVox').value/100);
+bE('bBed').oninput=()=>bGain('bed',bE('bBed').value/100);
+bE('bGuide').oninput=()=>bGain('guide',bE('bGuide').value/100);
+bE('bSaveV').onclick=()=>bSave(false);
+bE('bSaveM').onclick=()=>bSave(true);
+bE('bGraph').onclick=e=>{if(B.live&&!B.playing&&!B.rec)return;const cv=bE('bGraph'),r=cv.getBoundingClientRect(),span=cv.clientWidth<500?7:12,a=B.pos-span*0.3;
+  const was=!!B.playing;bStop();B.pos=Math.max(0,a+(e.clientX-r.left)/r.width*span);bDraw();if(was)bPlay()};
+new ResizeObserver(()=>bDraw()).observe(bE('bGraph'));
+bE('booth').addEventListener('toggle',()=>bDraw());
+bSong();
+
+}
+</script>
+</body>
+</html>
