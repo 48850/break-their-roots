@@ -125,6 +125,7 @@ textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:1
 .btn.rec{background:var(--acc);border-color:var(--acc);color:#fff;min-width:120px}
 .btn.on.live,.btn.rec.live{background:light-dark(#10201a,#fff);color:light-dark(#fff,#10201a);border-color:transparent}
 .btn.file{display:inline-flex;align-items:center}
+.btakes{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:12px}.btakes:empty{display:none}.trow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.trow span{flex:1 1 100%;font-variant-numeric:tabular-nums}.trow .inuse{font-weight:700}.trow .btn{min-height:40px;padding:6px 12px}
 .bnote{margin:0;padding:10px 12px;border-left:4px solid var(--warn);background:var(--bg);border-radius:0 10px 10px 0}
 #bGraph{width:100%;height:200px;display:block;border-radius:10px;background:var(--bg);cursor:pointer;touch-action:manipulation}
 .bkey{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mute);align-items:center}
@@ -162,6 +163,7 @@ textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:1
       <button class="btn" id="bAuto" disabled>Auto-sync</button>
     </div>
     <div class="brow"><button class="btn" id="bSaveV" disabled>Save tuned vocal (mp3)</button><button class="btn" id="bSaveM" disabled>Save mix (mp3)</button><span class="time" id="bMsg"></span></div>
+    <div class="btakes" id="bTakes"></div>
   </div>
 </details>
 
@@ -385,11 +387,11 @@ function bSong(){
   if(B.live)bSay('Live tune on, in '+bKeyName()+'.');
   else if(bTake())bSay('Your last take on '+s.title+' is still here.');
   else bSay('Headphones on. Live tune, record over the backing, or choose a take.');
-  bButtons();bDraw()}
-async function bSetTake(x,sr,start,label){
-  const s=SONGS[cur],t={x,sr,start,label,nudge:0,tr:null,tuned:null,tm:null};B.takes[s.id]=t;bE('bNudge').value=0;
-  B.pos=Math.max(0,start-1);bButtons();
-  try{bSay('Reading your pitch…');const r=await bCall({type:'take',x:x.slice(),sr});t.tr=r;await bTune()}
+  bButtons();bDraw();bTakesRender();if(!bTake())bRestoreLatest()}
+async function bSetTake(x,sr,start,label,tid,pre){
+  const s=SONGS[cur],t={x,sr,start,label,nudge:0,tr:null,tuned:null,tm:null,id:tid||null};B.takes[s.id]=t;bE('bNudge').value=0;
+  B.pos=Math.max(0,start-1);bButtons();bTakesRender();
+  try{bSay((pre?pre+' ':'')+'Reading your pitch…');const r=await bCall({type:'take',x:x.slice(),sr});t.tr=r;await bTune(pre)}
   catch(e){bSay('Could not read that take: '+e.message)}}
 let bTuneT=null;
 function bTuneSoon(){clearTimeout(bTuneT);bTuneT=setTimeout(()=>bTune(),250)}
@@ -477,7 +479,7 @@ async function bRec(){
     add(bed,bE('bBed').value/100,'bed');if(gd)add(gd,bE('bGuide').value/100,'guide');
     const tr=stream.getAudioTracks()[0],st=tr&&tr.getSettings?tr.getSettings():{};
     const lat=(c.outputLatency||0)+(c.baseLatency||0)+(typeof st.latency==='number'?st.latency:0.01);
-    B.rec={stream,src,node,sink,chunks,t0,T0,nodes,gains,lat,len:bed.duration,raf:0};
+    B.rec={sid:s.id,stream,src,node,sink,chunks,t0,T0,nodes,gains,lat,len:bed.duration,raf:0};
     bE('bRec').textContent='Stop recording';bE('bRec').classList.add('live');bE('bMeter').hidden=false;bButtons();
     bGuide(s,true).catch(()=>{});
     const tick=()=>{const r=B.rec;if(!r)return;const now=r.T0+(c.currentTime-r.t0);B.pos=Math.max(0,now);
@@ -491,13 +493,67 @@ function bRecStop(quiet){
   for(const n of r.nodes){try{n.stop()}catch(e){}}
   try{r.stream.getTracks().forEach(t=>t.stop());r.src.disconnect();r.node.disconnect()}catch(e){}
   bE('bRec').textContent='Record';bE('bRec').classList.remove('live');bE('bMeter').hidden=true;
-  if(quiet||!r.chunks.length){bButtons();if(!quiet)bSay('Nothing was recorded.');return}
+  if(!r.chunks.length){bButtons();if(!quiet)bSay('Nothing was recorded.');return}
   const sr=bctx.sampleRate,F0=r.chunks[0].f,n=r.chunks.reduce((a,q)=>a+q.d.length,0),x=new Float32Array(n);let o=0;
   for(const q of r.chunks){x.set(q.d,o);o+=q.d.length}
-  bSetTake(x,sr,r.T0+(F0/sr-r.t0)-r.lat,'Recorded take')}
+  const start=r.T0+(F0/sr-r.t0)-r.lat,sid=r.sid,kept=tkKeep(sid,x,sr,start);
+  if(SONGS[cur].id===sid)bSetTake(x,sr,start,'New take').catch(()=>{});
+  kept.then(id=>{const t=B.takes[sid];if(t&&t.x===x)t.id=id;if(SONGS[cur].id===sid)bTakesRender();bMsg('Take kept on this device.')})
+    .catch(e=>{bMsg('Couldn\u2019t keep this take on the device ('+(e&&e.message||'storage blocked')+'). Use Save tuned vocal before you leave the page.')})}
 async function bNoMic(){
   const el=bE('bMic');el.hidden=false;
   el.textContent='The microphone is blocked. Allow it for this site (tap the lock or settings icon next to the address bar), then reload the page.'}
+
+/* takes kept on this device: every recording is stored the moment it stops */
+const TK={p:null,asked:false};
+function tkDb(){if(!TK.p)TK.p=new Promise((res,rej)=>{try{const r=indexedDB.open('lyricroomTakes',1);
+  r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('meta',{keyPath:'id',autoIncrement:true}).createIndex('sid','sid');d.createObjectStore('pcm')};
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error||new Error('storage blocked'))}catch(e){rej(e)}});return TK.p}
+const tkQ=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const tkDone=tx=>new Promise((res,rej)=>{tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error||new Error('storage full'))});
+function tkI16(x){const y=new Int16Array(x.length);for(let i=0;i<x.length;i++){const v=x[i];y[i]=v>=1?32767:v<=-1?-32768:Math.round(v*32767)}return y}
+function tkF32(y){const x=new Float32Array(y.length);for(let i=0;i<y.length;i++)x[i]=y[i]/32768;return x}
+async function tkKeep(sid,x,sr,start){
+  const d=await tkDb(),pcm=tkI16(x).buffer,tx=d.transaction(['meta','pcm'],'readwrite');let id=null;
+  const m=tx.objectStore('meta').add({sid,when:Date.now(),dur:x.length/sr,sr,start});m.onsuccess=()=>{id=m.result;tx.objectStore('pcm').put(pcm,id)};
+  await tkDone(tx);
+  if(!TK.asked){TK.asked=true;try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}}
+  return id}
+async function tkList(sid){const d=await tkDb();const a=await tkQ(d.transaction('meta').objectStore('meta').index('sid').getAll(sid));return a.sort((p,q)=>q.when-p.when)}
+async function tkGet(id){const d=await tkDb();const b=await tkQ(d.transaction('pcm').objectStore('pcm').get(id));if(!b)throw new Error('take not found');return tkF32(new Int16Array(b))}
+async function tkDel(id){const d=await tkDb(),tx=d.transaction(['meta','pcm'],'readwrite');tx.objectStore('meta').delete(id);tx.objectStore('pcm').delete(id);await tkDone(tx)}
+function tkWav(x,sr){const n=x.length,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  new Int16Array(b,44,n).set(tkI16(x));return new Blob([b],{type:'audio/wav'})}
+function bDownload(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+async function bUseTake(m,n){const sid=m.sid;try{bStop();bSay('Opening take '+n+'…');const x=await tkGet(m.id);if(SONGS[cur].id!==sid)return;await bSetTake(x,m.sr,m.start,'Take '+n,m.id,'Take '+n+'.')}catch(e){bSay('Could not open that take: '+e.message)}}
+async function bSaveRaw(m,n){
+  try{bMsg('Preparing…');const x=await tkGet(m.id),off=Math.round(m.start*m.sr);let y=x;
+    if(off>0){y=new Float32Array(off+x.length);y.set(x,off)}else if(off<0)y=x.subarray(Math.min(x.length,-off));
+    const s=SONGS.find(q=>q.id===m.sid)||SONGS[cur];bDownload(tkWav(y,m.sr),s.title.replace(/[^A-Za-z0-9 ._-]/g,'')+' - take '+n+' raw.wav');
+    bMsg('Take '+n+' saved. It starts at the top of the song, so it lines up with the backing at bar 1.')}catch(e){bMsg('Could not save: '+e.message)}}
+async function bTakesRender(){
+  const el=bE('bTakes');if(!el)return;const s=SONGS[cur],sid=s.id;let a;
+  try{a=await tkList(sid)}catch(e){el.textContent='Takes can\u2019t be kept in this browser ('+(e&&e.message||'storage blocked')+'), so save each one as a file.';return}
+  if(SONGS[cur].id!==sid)return;el.textContent='';if(!a.length)return;
+  const h=document.createElement('b');h.textContent='Your takes on '+s.title+', kept on this device';el.append(h);
+  const now=bTake();
+  a.forEach((m,i)=>{const n=a.length-i,inUse=!!(now&&now.id===m.id),row=document.createElement('div');row.className='trow';
+    const lab=document.createElement('span');lab.textContent='Take '+n+' · '+new Date(m.when).toLocaleString([],{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+' · '+fmt(m.dur)+(inUse?' · in use':'');if(inUse)lab.className='inuse';
+    const use=document.createElement('button');use.className='btn';use.textContent=inUse?'In use':'Use';use.disabled=inUse;use.onclick=()=>bUseTake(m,n);
+    const sv=document.createElement('button');sv.className='btn';sv.textContent='Save (wav)';sv.onclick=()=>bSaveRaw(m,n);
+    const del=document.createElement('button');del.className='btn';del.textContent='Delete';
+    del.onclick=async()=>{if(!confirm('Delete take '+n+'? It can\u2019t be brought back.'))return;
+      try{await tkDel(m.id);const t=bTake();if(t&&t.id===m.id){bStop();delete B.takes[sid];bSong()}else bTakesRender()}catch(e){bMsg('Could not delete: '+e.message)}};
+    row.append(lab,use,sv,del);el.append(row)})}
+async function bRestoreLatest(){
+  const sid=SONGS[cur].id;
+  try{const a=await tkList(sid);if(!a.length||SONGS[cur].id!==sid||bTake()||B.rec)return;
+    const m=a[0],x=await tkGet(m.id);if(SONGS[cur].id!==sid||bTake()||B.rec)return;
+    await bSetTake(x,m.sr,m.start,'Take '+a.length,m.id,'Your last take (take '+a.length+') is back.')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&B.rec)bRecStop()});
+window.addEventListener('pagehide',()=>{if(B.rec)bRecStop()});
+tkDb().catch(()=>{});
 /* the pitch graph */
 const bProbe=document.createElement('span');bProbe.hidden=true;document.body.append(bProbe);
 function bCol(v){bProbe.style.color='var('+v+')';return getComputedStyle(bProbe).color}
