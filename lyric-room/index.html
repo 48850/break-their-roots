@@ -153,7 +153,8 @@ textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:1
     <div class="brow">
       <button class="btn rec" id="bRec">Record</button>
       <label>part <select id="bFrom" aria-label="Part to record"></select></label>
-      <label title="On: records one part, with a 4-second count-in, and stops by itself at the end of the part. Off: records from the chosen part until you stop."><input type="checkbox" id="bPart" checked> Part by part</label>
+      <label title="On: records one part and stops by itself when you go quiet. Off: records from the chosen part until you press Stop."><input type="checkbox" id="bPart" checked> Part by part</label>
+      <label title="Off: Record is silent and you sing on your own; each part is lined up with the song afterwards. On: the song plays under you with a 4-second count-in."><input type="checkbox" id="bWithSong"> Play the song while I record</label>
       <button class="btn" id="bLive" aria-pressed="false">Live tune</button>
       <span class="meter" id="bMeter" hidden><b></b></span>
     </div>
@@ -395,7 +396,7 @@ function bBpm(s){const m=/(\d+)\s*BPM/.exec(s.sub||'');return m?+m[1]:100}
 function bNud(){return (+B.nudge[SONGS[cur].id]||0)/1000}
 function bUse(sid){return B.use[sid]||(B.use[sid]={})}
 function bWorker(){
-  if(!B.wk){B.wk=new Worker('booth-worker3.js');
+  if(!B.wk){B.wk=new Worker('booth-worker4.js');
     B.wk.onmessage=e=>{const w=B.wait[e.data.id];if(!w)return;delete B.wait[e.data.id];e.data.err?w.rej(new Error(e.data.err)):w.res(e.data)};
     B.wk.onerror=()=>{for(const k in B.wait){B.wait[k].rej(new Error('worker failed'));delete B.wait[k]}}}
   return B.wk}
@@ -663,6 +664,7 @@ async function bRec(){
   if(B.rec){bRecStop();return}
   const s=SONGS[cur];if(!s.bed)return;
   const x=s.secs.find(q=>q.id===bE('bFrom').value)||bSecs(s)[0],part=bE('bPart').checked;
+  if(!bE('bWithSong').checked)return bRecFree(s,x,part);
   const ready=bAc();bE('bMic').hidden=true;
   let stream;try{stream=await bMic()}catch(e){bNoMic();return}
   try{
@@ -697,28 +699,76 @@ function bRecStop(quiet){
   if(!r.chunks.length){bButtons();if(!quiet)bSay('Nothing was recorded.');return}
   const sr=bctx.sampleRate,F0=r.chunks[0].f,n=r.chunks.reduce((a,q)=>a+q.d.length,0),x=new Float32Array(n);let o=0;
   for(const q of r.chunks){x.set(q.d,o);o+=q.d.length}
-  const start=r.T0+(F0/sr-r.t0)-r.lat,sid=r.sid,s=SONGS.find(q=>q.id===sid);
+  const sid=r.sid,s=SONGS.find(q=>q.id===sid);
+  if(r.free){bE('bRec').textContent='Record';bButtons();bSay('Lining '+r.name+' up with the song\u2026');
+    bPlace(s,x,sr,r).then(({start,how})=>bKeepTake(r,s,x,sr,start,'Lined up with the song by '+how+'. ')).catch(e=>bSay('Could not place that take: '+e.message));return}
+  const start=r.T0+(F0/sr-r.t0)-r.lat;
   let pk=0;for(let i=0;i<n;i++){const v=Math.abs(x[i]);if(v>pk)pk=v}
   const pre=Math.max(0,Math.round((r.from-0.4-start)*sr));let e=0;for(let i=Math.round(0.3*sr);i<pre;i++)e+=x[i]*x[i];
   const preDb=pre>0.5*sr?10*Math.log10(e/Math.max(1,pre-0.3*sr)+1e-12):-99,pkDb=20*Math.log10(pk+1e-9);
   const chk=['Mic: '+(B.micName||'default')+'.'];
-  if(pkDb<-24)chk.push('Your take is very quiet (peak '+Math.round(pkDb)+' dB). Turn up the gain on your interface until it peaks around −12 dB.');
-  else if(pkDb>-1)chk.push('Your take clipped (it hit the top). Turn the interface gain down a little.');
+  if(false&&pkDb<-24)chk.push('Your take is very quiet (peak '+Math.round(pkDb)+' dB). Turn up the gain on your interface until it peaks around −12 dB.');
   if(preDb>-48)chk.push('There was sound in the mic before you came in ('+Math.round(preDb)+' dB): probably the backing leaking from your headphones or speakers, or a noisy room. Turn the backing down or press the headphones closer.');
   if(chk.length===1)chk.push('Level and noise look good.');
   B.check=chk.join(' ');
-  tkKeep({sid,sec:r.sec,sr,start},x).then(async id=>{
+  bKeepTake(r,s,x,sr,start,'');
+  bButtons();bSay('Saving '+r.name+'\u2026')}
+function bKeepTake(r,s,x,sr,start,how){
+  const sid=s.id;let pk=0;for(let i=0;i<x.length;i++){const v=Math.abs(x[i]);if(v>pk)pk=v}
+  const pkDb=20*Math.log10(pk+1e-9),chk=['Mic: '+(B.micName||'default')+'.'];
+  if(pkDb<-24)chk.push('Your take is very quiet (peak '+Math.round(pkDb)+' dB). Turn up the gain on your interface until it peaks around \u221212 dB.');
+  else if(pkDb>-1)chk.push('Your take clipped (it hit the top). Turn the interface gain down a little.');
+  if(r.free&&r.noise>0.006)chk.push('The room is noisy ('+Math.round(20*Math.log10(r.noise))+' dB before you sang).');
+  if(!r.free&&B.check)chk.push(B.check.replace(/^Mic: [^.]*\. ?/,'').replace('Level and noise look good.',''));
+  if(chk.length===1)chk.push('Level and noise look good.');B.check=chk.join(' ').replace(/\s+/g,' ');
+  tkKeep({sid,sec:r.sec,sr,start,free:!!r.free},x).then(async id=>{
+    if(r.free)bCall({type:'rename',from:'tmp',tkey:'p'+id}).catch(()=>{});
     const U=bUse(sid);U[r.sec]=id;
     if(r.sec==='*')for(const q of bSecs(s))if(q.t>=r.from-0.1&&U[q.id])U[q.id]=0; // a whole take takes over every part it covers
     bStore('lyricroomUse',B.use);
     const l=((await bMetas(sid))||[]).filter(m=>(m.sec||'*')===r.sec).length;
-    let msg=r.name+' recorded (take '+l+').';
+    let msg=r.name+' recorded (take '+l+'). '+how;
     if(SONGS[cur].id===sid&&r.sec!=='*'){const secs=bSecs(s),k=secs.findIndex(q=>q.id===r.sec);
       if(k+1<secs.length){bE('bFrom').value=secs[k+1].id;msg+=' Next up: '+secs[k+1].name+'. Press Record when you\u2019re ready.'}else msg+=' That was the last part.'}
     B.after=msg;bMsg(B.check||'Take kept on this device.');
     if(SONGS[cur].id===sid){bButtons();await bPartsRender();bBuild()}})
-  .catch(e=>{bMsg('Couldn\u2019t keep this take on the device ('+(e&&e.message||'storage blocked')+').');bButtons()});
-  bButtons();bSay('Saving '+r.name+'…')}
+  .catch(e=>{bMsg('Couldn\u2019t keep this take on the device ('+(e&&e.message||'storage blocked')+').');bButtons()})}
+/* singing on your own: no song plays; a short countdown, then it records until you go quiet (or press Stop) */
+async function bRecFree(s,x,part){
+  const ready=bAc();bE('bMic').hidden=true;
+  let stream;try{stream=await bMic()}catch(e){bNoMic();return}
+  try{
+    bStop();await ready;const c=await bMod('booth-rec.js');audio.pause();$('#play').textContent='Play';
+    const src=c.createMediaStreamSource(stream),node=new AudioWorkletNode(c,'booth-rec',{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:'explicit'});
+    const sink=c.createGain();sink.gain.value=0;src.connect(node).connect(sink).connect(c.destination);
+    const chunks=[],meter=bE('bMeter').firstChild,lv=[];let peak=0,env=0;
+    node.port.onmessage=e=>{chunks.push(e.data);const d=e.data.d;let q=0;for(let i=0;i<d.length;i++){const v=Math.abs(d[i]);if(v>peak)peak=v;q+=d[i]*d[i]}env=env*0.9+Math.sqrt(q/d.length)*0.1;lv.push(env)};
+    const t0=c.currentTime,cnt=3,cap=part?Math.max(12,(x.e-x.t)*2+8):1200;
+    B.rec={free:true,from:x.t,sid:s.id,sec:part?x.id:'*',name:part?x.name:'Whole take from '+x.name,secT:x.t,secE:x.e,stream,src,node,sink,chunks,t0,nodes:[],gains:{},raf:0,sung:false,quiet:0,noise:0};
+    bE('bRec').textContent='Stop';bE('bRec').classList.add('live');bE('bMeter').hidden=false;bButtons();
+    const tick=()=>{const r=B.rec;if(!r)return;const el=c.currentTime-r.t0,cur2=lv.length?lv[lv.length-1]:0;
+      if(el<cnt){if(el>0.4&&lv.length){const a=lv.slice(-Math.min(lv.length,200)).sort((p,q)=>p-q);r.noise=a[Math.floor(a.length/2)]}
+        bSay(r.name+': sing in '+Math.ceil(cnt-el)+'\u2026')}
+      else{const on=Math.max(0.012,r.noise*6),off=Math.max(0.006,r.noise*3);
+        if(cur2>on)r.sung=true;
+        if(r.sung&&cur2<off){if(!r.quiet)r.quiet=el}else r.quiet=0;
+        bSay('Recording '+r.name+' \u00b7 '+fmt(el-cnt)+(part?' \u00b7 stops by itself when you go quiet':' \u00b7 press Stop when you\u2019re done'));
+        if((part&&r.sung&&r.quiet&&el-r.quiet>2.5)||el>cap){bRecStop();return}}
+      meter.style.width=Math.min(100,peak*140)+'%';meter.style.background=peak>0.9?'var(--acc)':'var(--ok)';peak*=0.85;
+      r.raf=requestAnimationFrame(tick)};
+    B.rec.raf=requestAnimationFrame(tick)
+  }catch(e){try{stream.getTracks().forEach(t=>t.stop())}catch(x){}B.rec=null;bButtons();bSay('Could not start recording: '+e.message)}}
+async function bPlace(s,x,sr,r){ // line a take you sang on your own up with the song: first by where you come in, then by the guide melody
+  const h=Math.round(sr*0.01),R=[];for(let i=0;i+h<=x.length;i+=h){let e=0;for(let j=i;j<i+h;j++)e+=x[j]*x[j];R.push(Math.sqrt(e/h))}
+  const srt=R.slice().sort((p,q)=>p-q),thr=Math.max(srt[Math.floor(srt.length*0.95)]*0.25,srt[Math.floor(srt.length*0.2)]*4);
+  let on=R.findIndex(v=>v>thr);if(on<0)on=0;const tOn=on*0.01;
+  let target=r.secT,G=null;
+  if(s.vox){G=await bGuide(s,true).catch(()=>null);if(G){for(let i=0;i<G.midi.length;i++){const t=G.t0+i*G.hop;if(t<r.secT-1)continue;if(t>r.secE)break;if(G.midi[i]===G.midi[i]){target=t;break}}}}
+  let start=target-tOn,how='where you came in';
+  if(G){try{await bCall({type:'take',tkey:'tmp',x:x.slice(),sr});
+    const q=await bCall({type:'sync',tkey:'tmp',key:s.id,lo:start-(r.sec==='*'?6:2.5),hi:start+(r.sec==='*'?6:2.5)});
+    if(q.score>=0.25){start=q.start;how='the guide melody'}}catch(e){}}
+  return {start,how}}
 async function bNoMic(){const el=bE('bMic');el.hidden=false;
   el.textContent='The microphone is blocked. Allow it for this site (tap the lock or settings icon next to the address bar), then reload the page.'}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&B.rec)bRecStop()});
@@ -820,6 +870,8 @@ bE('bLive').onclick=bLive;
 bE('bPlay').onclick=bPlay;
 bE('bFrom').onchange=()=>{bButtons();bPartsRender()};
 bE('bPart').onchange=bButtons;
+try{bE('bWithSong').checked=localStorage.getItem('lyricroomWithSong')==='1'}catch(e){}
+bE('bWithSong').onchange=()=>{bStore('lyricroomWithSong',bE('bWithSong').checked?1:0);bButtons()};
 for(const b of document.querySelectorAll('.bview .btn'))b.onclick=()=>{B.view=b.dataset.view;bButtons();bDraw();if(B.playing){const p=B.pos;bStop();B.pos=p;bPlay()}};
 bE('bFileLbl').onclick=()=>{bAc().catch(()=>{})};
 bE('bFileLbl').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();bE('bFile').click()}};
