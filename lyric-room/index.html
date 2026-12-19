@@ -136,6 +136,7 @@ textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:1
 .bview{display:inline-flex}.bview .btn{border-radius:0;margin:0}.bview .btn:first-child{border-radius:10px 0 0 10px}.bview .btn:last-child{border-radius:0 10px 10px 0}.bview .btn+.btn{border-left-width:0}
 .bview .btn[aria-pressed=true]{background:light-dark(#10201a,#fff);color:light-dark(#fff,#10201a);border-color:transparent}
 .bgroup{border-top:1px solid var(--line);padding-top:10px}.bgroup h4{margin:0 0 2px;font-size:16px;font-weight:800}.bgroup h4 span{font-weight:400;color:var(--mute);font-size:14px;margin-left:8px}
+.pscore{margin:4px 0 0;font-size:17px}.pscore b{font-size:22px}.phist{margin:2px 0 0;color:var(--mute);font-size:14px}
 .ball>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}.ball .prow b{min-width:12em}
 .bparts{display:grid;gap:0;border-top:1px solid var(--line)}.bparts:empty{display:none}
 .bparts>p{margin:8px 0 4px;color:var(--mute)}
@@ -171,6 +172,17 @@ textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:1
       <span class="time" id="bComp"></span>
     </div>
     <div class="bparts" id="bParts"></div>
+    <div class="bgroup prac">
+      <h4>Practice <span>sing along with the song, get a pitch score; nothing is saved unless you keep it</span></h4>
+      <div class="brow">
+        <label>Part <select id="bPracSec" aria-label="Part to practise"></select></label>
+        <button class="btn rec" id="bPrac">Practise this part</button>
+        <label title="Keeps going round: sing, score, sing again, until you press Stop."><input type="checkbox" id="bPracLoop" checked> Loop</label>
+        <button class="btn" id="bPracKeep" disabled>Keep last try as a take</button>
+      </div>
+      <p class="pscore" id="bPracOut">Song plays, you sing along, you get a score: how many of your notes land on pitch. Singing an octave down counts as on pitch. Best with Live tune off and your Volt’s Direct button on, so you hear yourself with no delay.</p>
+      <p class="phist" id="bPracHist"></p>
+    </div>
     <details class="ball" id="bAll"><summary>Every take on this song</summary><div id="bAllList"></div></details>
     <div class="bgroup">
       <h4>Key</h4>
@@ -668,6 +680,7 @@ function bVoxBuf(c){
   else{const x=v==='raw'?C.raw:C.tuned;b=c.createBuffer(1,x.length,C.sr);b.copyToChannel(x,0)}
   B.vbuf={key,buf:b};return b}
 async function bPlay(){
+  B.pv=null;
   if(B.playing){bStop();bSay('Stopped. Press Play my vocal to carry on from here.');return}
   const s=SONGS[cur],C=B.comp;if(!C||C.sid!==s.id||!s.bed)return;
   const c=await bAc();audio.pause();$('#play').textContent='Play';
@@ -823,6 +836,84 @@ window.addEventListener('beforeunload',e=>{if(B.rec){e.preventDefault();e.return
 window.addEventListener('pagehide',()=>{if(B.rec)bRecStop()});
 tkDb().catch(()=>{});
 
+
+/* ---------- practice: loop a part with the song, score how many notes land on pitch (any octave) ---------- */
+let bPH={};try{bPH=JSON.parse(localStorage.getItem('lyricroomPractice')||'{}')||{}}catch(e){bPH={}}
+function bPracOpts(){const s=SONGS[cur],sel=bE('bPracSec'),old=sel.value;
+  sel.innerHTML=bSecs(s).map(x=>`<option value="${esc(x.id)}">${esc(x.name)} (${fmt(x.t)})</option>`).join('');
+  if([...sel.options].some(o=>o.value===old))sel.value=old;bPracHist()}
+function bPracHist(){const s=SONGS[cur],id=bE('bPracSec').value,h=((bPH[s.id]||{})[id])||[];
+  if(!h.length){bE('bPracHist').textContent='';return}
+  const best=Math.max(...h.map(q=>q.score)),today=new Date().toDateString(),td=h.filter(q=>new Date(q.t).toDateString()===today);
+  bE('bPracHist').textContent='Best ever '+best+'%'+(td.length?' \u00b7 today: '+td.map(q=>q.score+'%').join(', '):'')+' \u00b7 '+h.length+' tries on this part'}
+function bOctNear(m,g){return m-12*Math.round((m-g)/12)}
+function bGuideAt(G,t){const i=Math.round((t-G.t0)/G.hop);return i>=0&&i<G.midi.length?G.midi[i]:NaN}
+async function bPrac(){
+  if(B.prac){B.prac.stop=true;bPracEnd(true);return}
+  const s=SONGS[cur];if(!s.bed)return;const x=s.secs.find(q=>q.id===bE('bPracSec').value)||bSecs(s)[0];
+  const ready=bAc();bE('bMic').hidden=true;let stream;try{stream=await bMic()}catch(e){bNoMic();return}
+  try{
+    bStop();if(B.rec)bRecStop(true);await ready;const c=await bMod('booth-rec.js');await bMod('booth-live2.js');audio.pause();$('#play').textContent='Play';
+    const G=bVox(s)?await bGuide(s,true).catch(()=>null):null;
+    if(!G){bE('bPracOut').textContent='This song has no guide melody to score against yet.';stream.getTracks().forEach(t=>t.stop());return}
+    const bed=await bLoad(s.bed),gd=await bLoad(bVox(s)).catch(()=>null);
+    B.prac={s,x,G,stream,bed,gd,c,tries:0,stop:false};bE('bPrac').textContent='Stop';bE('bPrac').classList.add('live');bE('bPracKeep').disabled=true;
+    bPracTry()
+  }catch(e){try{stream.getTracks().forEach(t=>t.stop())}catch(q){}B.prac=null;bE('bPrac').textContent='Practise this part';bE('bPrac').classList.remove('live');bE('bPracOut').textContent='Could not start: '+e.message}}
+function bPracTry(){
+  const P=B.prac;if(!P||P.stop)return;const {c,x,bed,gd}=P;
+  const src=c.createMediaStreamSource(P.stream);
+  const rec=new AudioWorkletNode(c,'booth-rec',{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:'explicit'});
+  const pit=new AudioWorkletNode(c,'booth-live',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:'explicit'});
+  pit.port.postMessage({scale:[0,1,2,3,4,5,6,7,8,9,10,11],amount:0,tau:0.05,lat:6});
+  const mute=c.createGain();mute.gain.value=0;src.connect(rec).connect(mute);src.connect(pit).connect(mute);mute.connect(c.destination);
+  const T0=Math.max(0,x.t-2.5),stopAt=Math.min(bed.duration,x.e+0.4),t0=c.currentTime+0.2,nodes=[],chunks=[],live=[];
+  const add=(buf,g)=>{const n=c.createBufferSource();n.buffer=buf;const gn=c.createGain();gn.gain.value=g;n.connect(gn).connect(c.destination);n.start(t0,T0);nodes.push(n)};
+  add(bed,bE('bBed').value/100);if(gd)add(gd,Math.max(0.2,bE('bGuide').value/100));
+  rec.port.onmessage=e=>chunks.push(e.data);
+  pit.port.onmessage=e=>{const q=e.data;if(q.m===q.m){const st=T0+(q.at-t0)-0.03;live.push({x:st,m:q.m})}};
+  const tr=P.stream.getAudioTracks()[0],stt=tr&&tr.getSettings?tr.getSettings():{};
+  const lat=(c.outputLatency||0)+(c.baseLatency||0)+(typeof stt.latency==='number'?stt.latency:0.01);
+  P.cur={src,rec,pit,mute,nodes,chunks,live,T0,t0,stopAt,lat,raf:0};P.tries++;B.pv={sid:P.s.id,live,res:null};
+  const tick=()=>{const cu=P.cur;if(!cu||B.prac!==P)return;const now=cu.T0+(c.currentTime-cu.t0);B.pos=Math.max(0,now);
+    bSay(now<x.t?'Practice: '+x.name+' in '+Math.ceil(x.t-now)+'\u2026':'Practice: sing '+x.name+' \u00b7 '+fmt(now)+(bE('bPracLoop').checked?' \u00b7 try '+P.tries:''));
+    if(now>=cu.stopAt){bPracScore();return}bDraw();cu.raf=requestAnimationFrame(tick)};
+  P.cur.raf=requestAnimationFrame(tick)}
+function bPracStopNodes(cu){if(!cu)return;cancelAnimationFrame(cu.raf);try{cu.rec.port.postMessage('stop')}catch(e){}for(const n of cu.nodes){try{n.stop()}catch(e){}}
+  try{cu.src.disconnect();cu.rec.disconnect();cu.pit.disconnect();cu.mute.disconnect()}catch(e){}}
+async function bPracScore(){
+  const P=B.prac;if(!P)return;const cu=P.cur;P.cur=null;bPracStopNodes(cu);
+  const {c,x,G,s}=P,sr=c.sampleRate;if(!cu.chunks.length){bPracNext();return}
+  const F0=cu.chunks[0].f,n=cu.chunks.reduce((a,q)=>a+q.d.length,0),y=new Float32Array(n);let o=0;for(const q of cu.chunks){y.set(q.d,o);o+=q.d.length}
+  const start=cu.T0+(F0/sr-cu.t0)-cu.lat;P.last={x:y,sr,start,sec:x.id};bE('bPracKeep').disabled=false;
+  bE('bPracOut').textContent='Scoring\u2026';
+  try{
+    const tr=await bCall({type:'take',tkey:'prac',x:y.slice(),sr});
+    // find your timing first (up to half a second early or late), then score pitch at that timing
+    let lag=0,bestN=-1;for(let L=-0.5;L<=0.5001;L+=0.02){let nn=0;for(let i=0;i<tr.midi.length;i+=2){const m=tr.midi[i];if(m!==m)continue;const t=start+tr.t0+i*tr.hop;if(t<x.t-0.2||t>x.e+0.2)continue;const g=bGuideAt(G,t-L);if(g===g&&Math.abs(bOctNear(m,g)-g)<=0.5)nn++}if(nn>bestN){bestN=nn;lag=L}}
+    const off=start-lag;
+    let tot=0,on=0,sum=0,bias=[],gv=0,sung=0;
+    for(let i=0;i<tr.midi.length;i++){const t=off+tr.t0+i*tr.hop;if(t<x.t-0.2||t>x.e+0.2)continue;
+      const g=bGuideAt(G,t),m=tr.midi[i];if(g===g){gv++;if(m===m)sung++}
+      if(m!==m)continue;let best=null;for(let k=-6;k<=6;k++){const gg=bGuideAt(G,t+k*G.hop);if(gg!==gg)continue;const e=(bOctNear(m,gg)-gg)*100;if(best===null||Math.abs(e)<Math.abs(best))best=e}
+      if(best===null)continue;tot++;sum+=Math.abs(best);bias.push(best);if(Math.abs(best)<=50)on++}
+    const ys=new Float32Array(tr.midi.length);for(let i=0;i<ys.length;i++){const m=tr.midi[i],g=bGuideAt(G,off+tr.t0+i*tr.hop);ys[i]=m===m&&g===g?bOctNear(m,g):m}
+    B.pv={sid:s.id,live:[],res:{tr,start:off,ys}};
+    if(tot<20){bE('bPracOut').textContent='I couldn\u2019t hear much singing in that try. Check the Mic says Volt, and sing a bit closer to it.';bDraw();bPracNext();return}
+    bias.sort((p,q)=>p-q);const med=bias[Math.floor(bias.length/2)],score=Math.round(on/tot*100),avg=Math.round(sum/tot),cov=gv?Math.round(sung/gv*100):0;
+    const lean=Math.abs(med)<12?'no lean sharp or flat':med<0?'leaning flat (under the note) by about '+Math.round(-med)+' cents':'leaning sharp (over the note) by about '+Math.round(med)+' cents';
+    const verdict=score>=80?'Strong.':score>=60?'Getting there.':score>=40?'Halfway.':'Rough one, go again.';
+    const ms=Math.round(lag*1000),tim=Math.abs(ms)<80?'Timing good.':'Timing: about '+Math.abs(ms)+' ms '+(ms>0?'late':'early')+'.';
+    bE('bPracOut').innerHTML='<b>'+score+'%</b> of your notes on pitch. '+verdict+' Average '+avg+' cents off, '+lean+'. You sang '+cov+'% of the part. '+tim;
+    const H=bPH[s.id]||(bPH[s.id]={}),L=H[x.id]||(H[x.id]=[]);L.push({t:Date.now(),score,avg});if(L.length>60)L.splice(0,L.length-60);bStore('lyricroomPractice',bPH);bPracHist();bDraw()
+  }catch(e){bE('bPracOut').textContent='Could not score that try: '+e.message}
+  bPracNext()}
+function bPracNext(){const P=B.prac;if(!P)return;if(P.stop||!bE('bPracLoop').checked){bPracEnd(false);return}setTimeout(()=>{if(B.prac===P&&!P.stop)bPracTry()},2500)}
+function bPracEnd(user){const P=B.prac;if(!P)return;B.pracLast=P.last||B.pracLast;if(P.cur){bPracStopNodes(P.cur);P.cur=null}B.prac=null;try{P.stream.getTracks().forEach(t=>t.stop())}catch(e){}
+  bE('bPrac').textContent='Practise this part';bE('bPrac').classList.remove('live');bSay(user?'Practice stopped.':'Practice done. Press Practise this part to go again.');bDraw()}
+async function bPracKeep(){const P=B.prac||{},L=P.last||B.pracLast;if(!L)return;const s=SONGS[cur],x=s.secs.find(q=>q.id===L.sec);
+  try{const id=await tkKeep({sid:s.id,sec:L.sec,sr:L.sr,start:L.start},L.x);const U=bUse(s.id);U[L.sec]=id;bStore('lyricroomUse',B.use);
+    bE('bPracKeep').disabled=true;B.after='Your practice try was kept as a take for '+(x?x.name:'that part')+'.';await bPartsRender();bBuild()}catch(e){bMsg('Could not keep it: '+e.message)}}
 /* ---------- the pitch graph ---------- */
 const bProbe=document.createElement('span');bProbe.hidden=true;document.body.append(bProbe);
 function bCol(v){bProbe.style.color='var('+v+')';return getComputedStyle(bProbe).color}
@@ -860,10 +951,14 @@ function bDraw(){
   const line=(tr,off,ys,col,lw,lo2,hi2)=>{if(!tr||!ys)return;g.strokeStyle=col;g.lineWidth=lw;g.beginPath();let on=false;
     run(tr,off,ys,(x,m)=>{if(m!==m){on=false;return}const px=X(x),py=Y(m);if(on)g.lineTo(px,py);else{g.moveTo(px,py);on=true}},lo2,hi2);g.stroke()};
   if(guide)line(guide,0,guide.midi,cSage,5);
-  for(const q of segs){line(q.p.tr,q.p.start+nd,q.p.tr.midi,cMute,1.5,q.a,q.b);if(q.p.tm&&B.view!=='raw')line(q.p.tr,q.p.start+nd,q.p.tm,cAcc,2.5,q.a,q.b)}
+  for(const q of (B.pv&&B.pv.sid===s.id?[]:segs)){line(q.p.tr,q.p.start+nd,q.p.tr.midi,cMute,1.5,q.a,q.b);if(q.p.tm&&B.view!=='raw')line(q.p.tr,q.p.start+nd,q.p.tm,cAcc,2.5,q.a,q.b)}
   const trail=(key,col,lw)=>{g.strokeStyle=col;g.lineWidth=lw;g.beginPath();let on=false,px0=-1;
     for(const q of lp){const m=q[key];if(m!==m||(on&&q.x-px0>0.12)){on=false;if(m!==m)continue}const px=X(q.x),py=Y(m);if(on)g.lineTo(px,py);else{g.moveTo(px,py);on=true}px0=q.x}g.stroke()};
   if(lp.length){trail('m',cMute,1.5);trail('t',cAcc,2.5)}
+  if(B.pv&&B.pv.sid===s.id){const pv=B.pv;
+    if(pv.res)line(pv.res.tr,pv.res.start,pv.res.ys,cAcc,2.5);
+    if(pv.live.length&&guide){g.strokeStyle=cAcc;g.lineWidth=2.5;g.beginPath();let on=false,px0=-1;
+      for(const q of pv.live){if(q.x<a||q.x>b){on=false;continue}const gg=bGuideAt(guide,q.x),m=gg===gg?bOctNear(q.m,gg):q.m;const px=X(q.x),py=Y(m);if(on&&q.x-px0<0.12)g.lineTo(px,py);else g.moveTo(px,py);on=true;px0=q.x}g.stroke()}}
   const px=X(now);g.strokeStyle=cInk;g.lineWidth=2;g.beginPath();g.moveTo(px,0);g.lineTo(px,h);g.stroke();
   if(!segs.length&&!guide&&!lp.length){g.fillStyle=cMute;g.textAlign='center';g.fillText(B.live?'Sing, and your pitch shows here':'Your voice and the guide melody show here',w/2,h/2);g.textAlign='start'}
   const len=bLen(s);let lt='';
@@ -900,7 +995,7 @@ async function bSave(mix){
 
 /* ---------- song changes ---------- */
 function bSong(){
-  bStop();if(B.rec)bRecStop(true);
+  bStop();if(B.rec)bRecStop(true);if(B.prac){B.prac.stop=true;bPracEnd(true)}B.pv=null;bPracOpts();
   const s=SONGS[cur],k=bKey();bFromOpts();bE('bRoot').value=k.root;bE('bScale').value=k.sc;bE('bRoot').disabled=k.sc==='chr'||k.sc==='guide';
   bE('bNudge').value=+B.nudge[s.id]||0;B.pos=0;if(B.comp&&B.comp.sid!==s.id){B.comp=null;B.vbuf=null}
   const U=bUse(s.id),secs=bSecs(s),nx=secs.find(x=>!U[x.id]);if(nx)bE('bFrom').value=nx.id;
@@ -912,6 +1007,9 @@ function bSong(){
 /* ---------- wiring ---------- */
 bE('bRec').onclick=()=>bRec();
 bE('bRecAll').onclick=()=>bRec({whole:true});
+bE('bPrac').onclick=bPrac;
+bE('bPracKeep').onclick=bPracKeep;
+bE('bPracSec').onchange=()=>{bPracHist();B.pv=null;const x=SONGS[cur].secs.find(q=>q.id===bE('bPracSec').value);if(x){B.pos=Math.max(0,x.t-1)}bDraw()};
 bE('bInDev').onchange=()=>{B.dev.in=bE('bInDev').value;bStore('lyricroomDev',B.dev);if(B.live){bLiveStop();bLive()}};
 bE('bOutDev').onchange=()=>{B.dev.out=bE('bOutDev').value;bStore('lyricroomDev',B.dev);bSink()};
 bDevices();
