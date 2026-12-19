@@ -488,7 +488,7 @@ async function bPartsRender(){
   if(a===null){el.innerHTML='<p>Takes can\u2019t be kept in this browser, so save your vocal before you leave the page.</p>';return}
   bEnsureUse(sid,a);const U=bUse(sid),secs=bSecs(s),next=bE('bFrom').value;el.textContent='';
   const done=secs.filter(x=>U[x.id]).length,hasW=a.some(m=>(m.sec||'*')==='*');
-  const head=document.createElement('p');head.textContent=a.length?`Your vocal: ${done} of ${secs.length} parts recorded${hasW?', plus whole takes':''}. Every take is kept on this device; pick which one each part uses.`:`Pick a part and press Record. It counts you in for 4 seconds, records that part, and stops by itself.`;el.append(head);
+  const head=document.createElement('p');head.textContent=a.length?`Your vocal: ${done} of ${secs.length} parts recorded${hasW?', plus whole takes':''}. Every take is kept on this device; pick which one each part uses.`:(bE('bWithSong').checked?`Pick a part and press Record. It counts you in for 4 seconds with the song, records that part, and stops by itself.`:`Pick a part and press Record. It counts 3, 2, 1, records you singing that part on your own, and stops when you go quiet.`);el.append(head);
   const row=(key,name,x)=>{
     const l=a.filter(m=>(m.sec||'*')===key),r=document.createElement('div');r.className='prow'+(key===next?' next':'');
     const nm=document.createElement('b');nm.textContent=name;r.append(nm);
@@ -857,7 +857,7 @@ function bSong(){
   bE('bNudge').value=+B.nudge[s.id]||0;B.pos=0;if(B.comp&&B.comp.sid!==s.id){B.comp=null;B.vbuf=null}
   const U=bUse(s.id),secs=bSecs(s),nx=secs.find(x=>!U[x.id]);if(nx)bE('bFrom').value=nx.id;
   if(B.live){bLiveParams();bGuide(s,true).then(()=>bDraw()).catch(()=>{})}
-  bSay(B.live?'Live tune on, in '+bKeyName()+'.':'Headphones on. Pick a part and press Record: 4-second count-in, then it records that part and stops by itself.');
+  bSay(B.live?'Live tune on, in '+bKeyName()+'.':bE('bWithSong').checked?'Headphones on. Pick a part and press Record: 4-second count-in with the song, then it records that part and stops by itself.':'Pick a part and press Record: 3, 2, 1, then sing it on your own. It stops by itself when you go quiet and lines the take up with the song.');
   bButtons();bDraw();bPartsRender().then(()=>bBuild());
   if(s.vox)bGuide(s,true).then(()=>bDraw()).catch(()=>{})}
 
