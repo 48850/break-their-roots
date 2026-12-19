@@ -133,38 +133,74 @@ textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:1
 .bkey .g{background:var(--sage);height:6px}.bkey .r{background:var(--mute);height:2px}.bkey .t{background:var(--acc)}
 .bkey .time{margin-left:auto}
 .meter{width:120px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.meter b{display:block;height:100%;width:0;background:var(--ok)}
+.bview{display:inline-flex}.bview .btn{border-radius:0;margin:0}.bview .btn:first-child{border-radius:10px 0 0 10px}.bview .btn:last-child{border-radius:0 10px 10px 0}.bview .btn+.btn{border-left-width:0}
+.bview .btn[aria-pressed=true]{background:light-dark(#10201a,#fff);color:light-dark(#fff,#10201a);border-color:transparent}
+.bgroup{border-top:1px solid var(--line);padding-top:10px}.bgroup h4{margin:0 0 2px;font-size:16px;font-weight:800}.bgroup h4 span{font-weight:400;color:var(--mute);font-size:14px;margin-left:8px}
+.bparts{display:grid;gap:0;border-top:1px solid var(--line)}.bparts:empty{display:none}
+.bparts>p{margin:8px 0 4px;color:var(--mute)}
+.prow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line)}
+.prow b{min-width:8.5em}.prow .st{color:var(--mute);font-size:14px;flex:1 1 10em}
+.prow select{min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:4px 8px;font-size:15px;max-width:16em}
+.prow .btn{min-height:40px;padding:6px 12px}.prow.next{background:color-mix(in srgb,var(--acc) 9%,transparent);border-radius:8px}
 </style>
 <details class="booth" id="booth" open>
-  <summary><h3>Vocal booth</h3><span class="bstate" id="bState">Headphones on. Live tune, record over the backing, or choose a take.</span></summary>
+  <summary><h3>Vocal booth</h3><span class="bstate" id="bState">Headphones on. Record part by part, or turn on live tune to hear yourself tuned.</span></summary>
   <div class="bbody">
     <div class="brow">
       <button class="btn rec" id="bRec">Record</button>
-      <label>from <select id="bFrom" aria-label="Start recording from"></select></label>
-      <label class="btn file" tabindex="0" id="bFileLbl">Choose a take<input type="file" id="bFile" accept="audio/*,.wav,.mp3,.m4a,.aif,.aiff,.flac,.ogg" hidden></label>
+      <label>part <select id="bFrom" aria-label="Part to record"></select></label>
+      <label title="On: records one part, with a 4-second count-in, and stops by itself at the end of the part. Off: records from the chosen part until you stop."><input type="checkbox" id="bPart" checked> Part by part</label>
       <button class="btn" id="bLive" aria-pressed="false">Live tune</button>
-      <button class="btn play" id="bPlay" disabled>Play take</button>
-      <button class="btn" id="bRaw" aria-pressed="false" disabled>Hear it raw</button>
       <span class="meter" id="bMeter" hidden><b></b></span>
     </div>
     <p class="bnote" id="bMic" hidden></p>
     <canvas id="bGraph" aria-label="Pitch graph: the guide melody, your voice and the tuned voice. Click to move the playhead."></canvas>
     <div class="bkey"><span><i class="g"></i>Guide melody</span><span><i class="r"></i>Your voice</span><span><i class="t"></i>Tuned</span><span class="time" id="bTime"></span></div>
     <div class="brow">
-      <label>Key <select id="bRoot" aria-label="Key note"><option value="0">C</option><option value="1">C♯</option><option value="2">D</option><option value="3">E♭</option><option value="4">E</option><option value="5">F</option><option value="6">F♯</option><option value="7">G</option><option value="8">A♭</option><option value="9">A</option><option value="10">B♭</option><option value="11">B</option></select></label>
+      <button class="btn play" id="bPlay" disabled>Play my vocal</button>
+      <span class="bview" role="group" aria-label="What to hear">
+        <button class="btn" data-view="pol" aria-pressed="true">Polished</button><button class="btn" data-view="tuned" aria-pressed="false">Tuned only</button><button class="btn" data-view="raw" aria-pressed="false">Raw</button>
+      </span>
+      <span class="time" id="bComp"></span>
+    </div>
+    <div class="bparts" id="bParts"></div>
+    <div class="bgroup">
+      <h4>Key</h4>
+      <div class="brow">
+        <label>Key <select id="bRoot" aria-label="Key note"><option value="0">C</option><option value="1">C♯</option><option value="2">D</option><option value="3">E♭</option><option value="4">E</option><option value="5">F</option><option value="6">F♯</option><option value="7">G</option><option value="8">A♭</option><option value="9">A</option><option value="10">B♭</option><option value="11">B</option></select></label>
         <select id="bScale" aria-label="Scale"><option value="maj">major</option><option value="min">minor</option><option value="dor">Dorian</option><option value="phr">Phrygian</option><option value="mix">Mixolydian</option><option value="chr">any note</option><option value="guide">follow the guide melody</option></select>
-      <label>Amount <input type="range" id="bAmt" min="0" max="100" value="100"><output id="oAmt">100%</output></label>
-      <label>Speed <input type="range" id="bSpd" min="0" max="100" value="0"><output id="oSpd">Robot</output></label>
-      <label title="Tight lines each live correction up with the voice it was measured on. It adds about 22 ms of delay to what you hear. Untick it if the delay throws your timing."><input type="checkbox" id="bTight" checked> Tight live tune</label>
+      </div>
     </div>
-    <div class="brow">
-      <label>Your voice <input type="range" id="bVox" min="0" max="150" value="100"></label>
-      <label>Backing <input type="range" id="bBed" min="0" max="100" value="70"></label>
-      <label>Guide <input type="range" id="bGuide" min="0" max="100" value="25"></label>
-      <label>Sync <input type="number" id="bNudge" value="0" step="10" inputmode="numeric"> ms</label>
-      <button class="btn" id="bAuto" disabled>Auto-sync</button>
+    <div class="bgroup">
+      <h4>Live tune <span>what you hear while you sing; never recorded</span></h4>
+      <div class="brow">
+        <label>Amount <input type="range" id="bLAmt" min="0" max="100" value="100"><output id="oLAmt">100%</output></label>
+        <label>Speed <input type="range" id="bLSpd" min="0" max="100" value="0"><output id="oLSpd">Robot</output></label>
+        <label title="Lines each live correction up with the voice it was measured on. Adds about 22 ms of delay to what you hear. Untick it if the delay throws your timing."><input type="checkbox" id="bTight" checked> Tight</label>
+        <label>Your voice <input type="range" id="bVox" min="0" max="150" value="100"></label>
+      </div>
     </div>
-    <div class="brow"><button class="btn" id="bSaveV" disabled>Save tuned vocal (mp3)</button><button class="btn" id="bSaveM" disabled>Save mix (mp3)</button><span class="time" id="bMsg"></span></div>
-    <div class="btakes" id="bTakes"></div>
+    <div class="bgroup">
+      <h4>Post tune and polish <span>what happens to your recording afterwards</span></h4>
+      <div class="brow">
+        <label>Tune amount <input type="range" id="bPAmt" min="0" max="100" value="100"><output id="oPAmt">100%</output></label>
+        <label>Tune speed <input type="range" id="bPSpd" min="0" max="100" value="15"><output id="oPSpd">Fast</output></label>
+        <label title="Clean-up, compression, presence and air.">Polish <input type="range" id="bPol" min="0" max="100" value="70"><output id="oPol">70%</output></label>
+        <label title="Reverb and delay.">Space <input type="range" id="bSpace" min="0" max="100" value="35"><output id="oSpace">35%</output></label>
+        <label title="Two quiet copies of your vocal, left and right, for a wide double-tracked sound."><input type="checkbox" id="bDbl" checked> Double-track</label>
+      </div>
+    </div>
+    <div class="bgroup">
+      <h4>Mix and timing</h4>
+      <div class="brow">
+        <label>Backing <input type="range" id="bBed" min="0" max="100" value="70"></label>
+        <label>Guide <input type="range" id="bGuide" min="0" max="100" value="25"></label>
+        <label title="Moves your whole vocal earlier (minus) or later against the backing.">Sync <input type="number" id="bNudge" value="0" step="10" inputmode="numeric"> ms</label>
+        <label class="btn file" tabindex="0" id="bFileLbl">Add a take from a file<input type="file" id="bFile" accept="audio/*,.wav,.mp3,.m4a,.aif,.aiff,.flac,.ogg" hidden></label>
+        <button class="btn" id="bAuto" disabled>Auto-sync file take</button>
+      </div>
+    </div>
+    <div class="brow"><button class="btn" id="bSaveV" disabled>Save my vocal (mp3)</button><button class="btn" id="bSaveM" disabled>Save mix (mp3)</button><span class="time" id="bMsg"></span></div>
   </div>
 </details>
 
@@ -332,22 +368,30 @@ renderSong();setAudio(false);
   },e=>{$('#sync').textContent='Saving on this device only ('+(e&&e.code||'error')+')'});
   db.collection('review').onSnapshot(q=>{for(const d of q.docs){const v=d.data();if(v)review[d.id]={comment:String(v.comment??'')}}renderReviews()},()=>{});
 })();
-/* ---------- Vocal booth: live tune, record or load a take, tune it to a key, hear it with the backing, save it ---------- */
-const B={takes:{},keys:{},buf:{},gtr:null,gk:null,playing:null,rec:null,live:null,pos:0,raw:false,wk:null,job:0,wait:{},mods:{},dl:undefined,busy:0};
+/* ---------- Vocal booth: record part by part, live tune while you sing, post tune and polish the recording ---------- */
+const B={keys:{},buf:{},gtr:null,gk:null,playing:null,rec:null,live:null,pos:0,view:'pol',wk:null,job:0,wait:{},mods:{},busy:0,
+  meta:{},parts:{},use:{},nudge:{},comp:null,vbuf:null,after:''};
 const bE=id=>document.getElementById(id);
 let bctx=null;
 const SCALES={maj:[0,2,4,5,7,9,11],min:[0,2,3,5,7,8,10],dor:[0,2,3,5,7,9,10],phr:[0,1,3,5,7,8,10],mix:[0,2,4,5,7,9,10],chr:[0,1,2,3,4,5,6,7,8,9,10,11]};
 const SCNAME={maj:'major',min:'minor',dor:'Dorian',phr:'Phrygian',mix:'Mixolydian'};
 const ROOTS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const SONGKEY={but:[2,'min'],sys:[4,'phr'],psy:[4,'phr'],int:[4,'min'],bal:[6,'min'],orc:[0,'maj'],mel:[0,'maj'],s1:[4,'phr'],lc:[0,'chr']};
+try{B.use=JSON.parse(localStorage.getItem('lyricroomUse')||'{}')||{}}catch(e){B.use={}}
+try{B.nudge=JSON.parse(localStorage.getItem('lyricroomNudge')||'{}')||{}}catch(e){B.nudge={}}
+function bStore(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function bSay(t){bE('bState').textContent=t}
 function bMsg(t){bE('bMsg').textContent=t}
-function bTake(){return B.takes[SONGS[cur].id]||null}
 function bKey(){const k=B.keys[SONGS[cur].id];if(k)return k;const d=SONGKEY[SONGS[cur].id]||[0,'chr'];return {root:d[0],sc:d[1]}}
 function bScale(){const k=bKey(),sc=k.sc==='guide'?'chr':k.sc;return SCALES[sc].map(i=>(i+k.root)%12)}
 function bKeyName(){const k=bKey();return k.sc==='chr'?'the nearest note':k.sc==='guide'?'the guide melody':ROOTS[k.root]+' '+SCNAME[k.sc]}
+function bSecs(s){const a=s.secs.filter(x=>x.sung&&x.lines&&x.lines.length);return a.length?a:s.secs.filter(x=>x.e-x.t>3)}
+function bLen(s){return s.secs[s.secs.length-1].e}
+function bBpm(s){const m=/(\d+)\s*BPM/.exec(s.sub||'');return m?+m[1]:100}
+function bNud(){return (+B.nudge[SONGS[cur].id]||0)/1000}
+function bUse(sid){return B.use[sid]||(B.use[sid]={})}
 function bWorker(){
-  if(!B.wk){B.wk=new Worker('booth-worker2.js');
+  if(!B.wk){B.wk=new Worker('booth-worker3.js');
     B.wk.onmessage=e=>{const w=B.wait[e.data.id];if(!w)return;delete B.wait[e.data.id];e.data.err?w.rej(new Error(e.data.err)):w.res(e.data)};
     B.wk.onerror=()=>{for(const k in B.wait){B.wait[k].rej(new Error('worker failed'));delete B.wait[k]}}}
   return B.wk}
@@ -359,65 +403,193 @@ async function bLoad(url){
   const c=await bAc(),r=await fetch(url);if(!r.ok)throw new Error('could not load the audio ('+r.status+')');
   const b=await c.decodeAudioData(await r.arrayBuffer());B.buf[url]=b;return b}
 function bMono(b){const n=b.length,ch=b.numberOfChannels,x=new Float32Array(n);for(let c=0;c<ch;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)x[i]+=d[i]/ch}return x}
+function bResample(x,from,to){if(from===to)return x;const n=Math.floor(x.length*to/from),y=new Float32Array(n),r=from/to;for(let i=0;i<n;i++){const p=i*r,j=Math.floor(p),f=p-j;y[i]=(x[j]||0)+((x[j+1]||0)-(x[j]||0))*f}return y}
 async function bGuide(s,quiet){
   if(!s.vox)return null;if(B.gk===s.id&&B.gtr)return B.gtr;
   if(!quiet)bSay('Reading the guide melody…');const b=await bLoad(s.vox),x=bMono(b);
   const r=await bCall({type:'guide',key:s.id,x,sr:b.sampleRate},[x.buffer]);B.gk=s.id;B.gtr=r;return r}
 const bTau=v=>0.002+Math.pow(v/100,2)*0.25;
 const bSpdName=v=>v<12?'Robot':v<40?'Fast':v<75?'Natural':'Gentle';
-function bStart(){const t=bTake();return t?t.start+(+bE('bNudge').value||0)/1000:0}
 async function bMic(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('no microphone here');
   return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
-function bFromOpts(){
-  const s=SONGS[cur];
-  bE('bFrom').innerHTML='<option value="0">the start</option>'+s.secs.filter(x=>x.sung&&x.lines&&x.lines.length).map(x=>`<option value="${x.t}">${esc(x.name)} (${fmt(x.t)})</option>`).join('')}
+function bFromOpts(keep){
+  const s=SONGS[cur],sel=bE('bFrom'),old=keep?sel.value:null;
+  sel.innerHTML=bSecs(s).map(x=>`<option value="${esc(x.id)}">${esc(x.name)} (${fmt(x.t)})</option>`).join('');
+  if(old&&[...sel.options].some(o=>o.value===old))sel.value=old}
+function bSecName(s,id){const x=s.secs.find(q=>q.id===id);return x?x.name:'Whole take'}
 function bButtons(){
-  const s=SONGS[cur],t=bTake(),has=!!t,ok=!!s.bed;
-  bE('bRec').disabled=!ok&&!B.rec;bE('bPlay').disabled=!has||!ok;bE('bRaw').disabled=!has;
-  bE('bAuto').disabled=!has||!s.vox;bE('bSaveV').disabled=!has||!t.tuned;bE('bSaveM').disabled=!has||!t.tuned||!ok;
+  const s=SONGS[cur],C=B.comp&&B.comp.sid===s.id?B.comp:null,ok=!!s.bed;
+  const rb=bE('bRec');rb.disabled=!ok&&!B.rec;
+  if(!B.rec){const x=s.secs.find(q=>q.id===bE('bFrom').value);rb.textContent=bE('bPart').checked&&x?'Record '+x.name:'Record'}
+  bE('bPlay').disabled=!C||!ok;bE('bPlay').textContent=B.playing?'Stop':'Play my vocal';
+  for(const b of document.querySelectorAll('.bview .btn'))b.setAttribute('aria-pressed',b.dataset.view===B.view);
+  bE('bSaveV').disabled=!C||(B.view==='pol'&&!C.pol);bE('bSaveM').disabled=bE('bSaveV').disabled||!ok;
+  const U=bUse(s.id),w=U['*']&&(B.meta[s.id]||[]).find(m=>m.id===U['*']);bE('bAuto').disabled=!(w&&w.file&&s.vox);
   bE('bScale').options[6].disabled=!s.vox;bE('bGuide').disabled=!s.vox;
-  bE('bPlay').textContent=B.playing?'Stop':'Play take';
-  bE('bRaw').textContent=B.raw?'Hearing it raw':'Hear it raw';bE('bRaw').classList.toggle('on',B.raw);bE('bRaw').setAttribute('aria-pressed',B.raw);
   const lv=bE('bLive');lv.textContent=B.live?'Live tune on':'Live tune';lv.classList.toggle('on',!!B.live);lv.classList.toggle('live',!!B.live);lv.setAttribute('aria-pressed',!!B.live)}
-function bSong(){
-  bStop();if(B.rec)bRecStop(true);
-  const s=SONGS[cur],k=bKey();bFromOpts();bE('bRoot').value=k.root;bE('bScale').value=k.sc;bE('bRoot').disabled=k.sc==='chr'||k.sc==='guide';
-  B.pos=bTake()?Math.max(0,bTake().start-1):0;bE('bNudge').value=bTake()?bTake().nudge||0:0;
-  if(B.live){bLiveParams();bGuide(s,true).then(()=>bDraw()).catch(()=>{})}
-  if(B.live)bSay('Live tune on, in '+bKeyName()+'.');
-  else if(bTake())bSay('Your last take on '+s.title+' is still here.');
-  else bSay('Headphones on. Live tune, record over the backing, or choose a take.');
-  bButtons();bDraw();bTakesRender();if(!bTake())bRestoreLatest()}
-async function bSetTake(x,sr,start,label,tid,pre){
-  const s=SONGS[cur],t={x,sr,start,label,nudge:0,tr:null,tuned:null,tm:null,id:tid||null};B.takes[s.id]=t;bE('bNudge').value=0;
-  B.pos=Math.max(0,start-1);bButtons();bTakesRender();
-  try{bSay((pre?pre+' ':'')+'Reading your pitch…');const r=await bCall({type:'take',x:x.slice(),sr});t.tr=r;await bTune(pre)}
-  catch(e){bSay('Could not read that take: '+e.message)}}
-let bTuneT=null;
-function bTuneSoon(){clearTimeout(bTuneT);bTuneT=setTimeout(()=>bTune(),250)}
-async function bTune(pre){
-  const s=SONGS[cur],t=bTake();if(!t||!t.tr)return;
-  const n=++B.busy,k=bKey(),follow=k.sc==='guide'&&!!s.vox;
+
+/* ---------- takes kept on this device: every recording is stored the moment it stops ---------- */
+const TK={p:null,asked:false};
+function tkDb(){if(!TK.p)TK.p=new Promise((res,rej)=>{try{const r=indexedDB.open('lyricroomTakes',1);
+  r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('meta',{keyPath:'id',autoIncrement:true}).createIndex('sid','sid');d.createObjectStore('pcm')};
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error||new Error('storage blocked'))}catch(e){rej(e)}});return TK.p}
+const tkQ=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const tkDone=tx=>new Promise((res,rej)=>{tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error||new Error('storage full'))});
+function tkI16(x){const y=new Int16Array(x.length);for(let i=0;i<x.length;i++){const v=x[i];y[i]=v>=1?32767:v<=-1?-32768:Math.round(v*32767)}return y}
+function tkF32(y){const x=new Float32Array(y.length);for(let i=0;i<y.length;i++)x[i]=y[i]/32768;return x}
+async function tkKeep(rec,x){
+  const d=await tkDb(),pcm=tkI16(x).buffer,tx=d.transaction(['meta','pcm'],'readwrite');let id=null;
+  const m=tx.objectStore('meta').add({...rec,when:Date.now(),dur:x.length/rec.sr});m.onsuccess=()=>{id=m.result;tx.objectStore('pcm').put(pcm,id)};
+  await tkDone(tx);
+  if(!TK.asked){TK.asked=true;try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}}
+  return id}
+async function tkList(sid){const d=await tkDb();const a=await tkQ(d.transaction('meta').objectStore('meta').index('sid').getAll(sid));return a.sort((p,q)=>p.when-q.when)}
+async function tkGet(id){const d=await tkDb();const b=await tkQ(d.transaction('pcm').objectStore('pcm').get(id));if(!b)throw new Error('take not found');return tkF32(new Int16Array(b))}
+async function tkDel(id){const d=await tkDb(),tx=d.transaction(['meta','pcm'],'readwrite');tx.objectStore('meta').delete(id);tx.objectStore('pcm').delete(id);await tkDone(tx)}
+async function tkSet(id,fields){const d=await tkDb(),tx=d.transaction('meta','readwrite'),st=tx.objectStore('meta'),m=await tkQ(st.get(id));if(m)st.put({...m,...fields});await tkDone(tx)}
+function tkWav(chs,sr){const k=chs.length,n=chs[0].length,b=new ArrayBuffer(44+n*2*k),v=new DataView(b),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+n*2*k,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,k,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2*k,true);v.setUint16(32,2*k,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2*k,true);
+  const y=new Int16Array(b,44,n*k);for(let i=0;i<n;i++)for(let c=0;c<k;c++){const s=Math.max(-1,Math.min(1,chs[c][i]));y[i*k+c]=s<0?s*32768:s*32767}
+  return new Blob([b],{type:'audio/wav'})}
+function bDownload(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+async function bMetas(sid){try{B.meta[sid]=await tkList(sid)}catch(e){B.meta[sid]=null}return B.meta[sid]}
+function bEnsureUse(sid,a){ // every part with takes uses its newest take unless you picked one
+  const U=bUse(sid),ids=new Set(a.map(m=>m.id));let ch=false;
+  for(const k of Object.keys(U))if(U[k]!==0&&!ids.has(U[k])){delete U[k];ch=true}
+  const keys=new Set(a.map(m=>m.sec||'*'));
+  for(const k of keys)if(!(k in U)){const l=a.filter(m=>(m.sec||'*')===k);U[k]=l[l.length-1].id;ch=true}
+  if(ch)bStore('lyricroomUse',B.use)}
+
+/* ---------- the parts list ---------- */
+async function bPartsRender(){
+  const el=bE('bParts'),s=SONGS[cur],sid=s.id;const a=await bMetas(sid);if(SONGS[cur].id!==sid)return;
+  if(a===null){el.innerHTML='<p>Takes can\u2019t be kept in this browser, so save your vocal before you leave the page.</p>';return}
+  bEnsureUse(sid,a);const U=bUse(sid),secs=bSecs(s),next=bE('bFrom').value;el.textContent='';
+  const done=secs.filter(x=>U[x.id]).length,hasW=a.some(m=>(m.sec||'*')==='*');
+  const head=document.createElement('p');head.textContent=a.length?`Your vocal: ${done} of ${secs.length} parts recorded${hasW?', plus whole takes':''}. Every take is kept on this device; pick which one each part uses.`:`Pick a part and press Record. It counts you in for 4 seconds, records that part, and stops by itself.`;el.append(head);
+  const row=(key,name,x)=>{
+    const l=a.filter(m=>(m.sec||'*')===key),r=document.createElement('div');r.className='prow'+(key===next?' next':'');
+    const nm=document.createElement('b');nm.textContent=name;r.append(nm);
+    const st=document.createElement('span');st.className='st';
+    if(!l.length)st.textContent=x?fmt(x.t)+' \u00b7 not recorded yet':'';
+    r.append(st);
+    if(l.length){
+      const sel=document.createElement('select');sel.setAttribute('aria-label','Take for '+name);
+      sel.innerHTML=l.map((m,i)=>`<option value="${m.id}">Take ${i+1} \u00b7 ${fmt(m.dur)} \u00b7 ${new Date(m.when).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}</option>`).join('')+'<option value="0">none (leave it empty)</option>';
+      sel.value=String(U[key]||0);st.textContent=U[key]?'using take '+(l.findIndex(m=>m.id===U[key])+1)+' of '+l.length:'empty';
+      sel.onchange=()=>{const v=+sel.value;U[key]=v||0;bStore('lyricroomUse',B.use);bPartsRender();bBuild()};r.append(sel)}
+    if(x){const rb=document.createElement('button');rb.className='btn';rb.textContent=l.length?'Redo':'Record';rb.onclick=()=>{bE('bFrom').value=x.id;bE('bPart').checked=true;bButtons();bRec()};r.append(rb)}
+    if(x&&U[key]){const pb=document.createElement('button');pb.className='btn';pb.textContent='Play';pb.onclick=()=>{bStop();B.pos=Math.max(0,x.t-1.5);bPlay()};r.append(pb)}
+    if(U[key]){const m=l.find(q=>q.id===U[key]),n=l.indexOf(m)+1;
+      const sv=document.createElement('button');sv.className='btn';sv.textContent='Save raw';sv.onclick=()=>bSaveRaw(m,name,n);r.append(sv);
+      const del=document.createElement('button');del.className='btn';del.textContent='Delete take';
+      del.onclick=async()=>{if(!confirm('Delete '+name+', take '+n+'? It can\u2019t be brought back.'))return;
+        try{await tkDel(m.id);delete B.parts[m.id];bCall({type:'drop',tkey:'p'+m.id}).catch(()=>{});delete U[key];bStore('lyricroomUse',B.use);await bPartsRender();bBuild()}catch(e){bMsg('Could not delete: '+e.message)}};
+      r.append(del)}
+    el.append(r)};
+  for(const x of secs)row(x.id,x.name,x);
+  if(hasW)row('*','Whole takes',null)}
+async function bSaveRaw(m,name,n){
+  try{bMsg('Preparing…');const x=await tkGet(m.id),off=Math.round(m.start*m.sr);let y=x;
+    if(off>0){y=new Float32Array(off+x.length);y.set(x,off)}else if(off<0)y=x.subarray(Math.min(x.length,-off));
+    bDownload(tkWav([y],m.sr),SONGS[cur].title.replace(/[^A-Za-z0-9 ._-]/g,'')+' - '+name.replace(/[^A-Za-z0-9 ._-]/g,'')+' take '+n+' raw.wav');
+    bMsg('Saved. It starts at the top of the song, so it lines up with the backing at bar 1.')}catch(e){bMsg('Could not save: '+e.message)}}
+
+/* ---------- building your vocal: load the takes in use, post-tune each, stitch the parts, polish ---------- */
+function bPostKey(){const k=bKey();return [k.root,k.sc,bE('bPAmt').value,bE('bPSpd').value,bNud()].join('|')}
+function bPolKey(){return [bE('bPol').value,bE('bSpace').value,bE('bDbl').checked].join('|')}
+async function bLoadPart(m){
+  const c=await bAc();let x=await tkGet(m.id);x=bResample(x,m.sr,c.sampleRate);
+  const r=[],h=Math.round(c.sampleRate*0.01);for(let i=0;i+h<=x.length;i+=h){let e=0;for(let j=i;j<i+h;j++)e+=x[j]*x[j];r.push(Math.sqrt(e/h))}
+  const srt=r.slice().sort((p,q)=>p-q),lvl=srt[Math.floor(srt.length*0.95)]||0.01;
+  B.parts[m.id]={id:m.id,sec:m.sec||'*',x,sr:c.sampleRate,start:m.start,rms:r,lvl,tr:null,tuned:null,tm:null,tkey:null};return B.parts[m.id]}
+async function bTunePart(p,s){
+  const hk=bPostKey();if(p.tkey===hk&&p.tuned)return;
+  const has=p.tr?(await bCall({type:'has',tkey:'p'+p.id})).has:false;
+  if(!has){p.tr=await bCall({type:'take',tkey:'p'+p.id,x:p.x.slice(),sr:p.sr})}
+  const k=bKey(),follow=k.sc==='guide'&&!!s.vox,g=follow?await bGuide(s,true).catch(()=>null):null;
+  const r=await bCall({type:'tune',tkey:'p'+p.id,key:g?s.id:null,start:p.start+bNud(),mode:follow&&g?'guide':'key',scale:bScale(),amount:bE('bPAmt').value/100,tau:bTau(+bE('bPSpd').value)});
+  p.tuned=r.y;p.tm=r.tm;p.tkey=hk}
+function bEntry(p,x,nd){ // where this take's singing actually comes in, near the start of its part (catches pickups)
+  const lo=x.t-0.8,hi=x.t+0.8,thr=p.lvl*0.25,off=p.start+nd;
+  for(let t=lo;t<=hi;t+=0.01){const i=Math.round((t-off)/0.01);if(i>=0&&i<p.rms.length&&p.rms[i]>thr)return Math.max(lo,t-0.06,off)}
+  return Math.max(x.t-0.1,off)}
+function bComp(s){
+  const sid=s.id,U=bUse(sid),secs=bSecs(s),sr=bctx.sampleRate,len=Math.ceil((bLen(s)+2)*sr),nd=bNud(),segs=[];
+  const pend=p=>p.start+nd+p.x.length/p.sr;
+  for(let k=0;k<secs.length;k++){
+    const x=secs[k];let p=U[x.id]?B.parts[U[x.id]]:null;
+    if(!p&&U['*']){const w=B.parts[U['*']];if(w&&w.start+nd<=x.e-0.5&&pend(w)>=x.t+0.5)p=w}
+    if(!p)continue;
+    const end=Math.min(pend(p),x.e+(k+1<secs.length?0.6:1.5)),last=segs[segs.length-1];
+    if(last&&last.p===p&&last.k===k-1){last.b=end;last.k=k;continue}
+    const a=bEntry(p,x,nd);if(last&&last.k===k-1&&last.b>a)last.b=a;
+    segs.push({p,k,a,b:end})}
+  const raw=new Float32Array(len),tun=new Float32Array(len),fd=Math.round(0.015*sr);
+  for(const g of segs){const p=g.p,o=Math.round((p.start+nd)*sr),i0=Math.round(g.a*sr),i1=Math.round(g.b*sr),src=p.tuned||p.x;
+    for(let i=Math.max(0,i0-fd);i<Math.min(len,i1+fd);i++){const j=i-o;if(j<0||j>=p.x.length)continue;
+      let w=1;if(i<i0+fd)w=(i-(i0-fd))/(2*fd);if(i>i1-fd)w=Math.min(w,((i1+fd)-i)/(2*fd));if(w<=0)continue;
+      raw[i]+=p.x[j]*w;tun[i]+=src[j]*w}}
+  B.comp={sid,raw,tuned:tun,pol:null,polKey:null,sr,segs,ver:(B.comp?B.comp.ver:0)+1};B.vbuf=null}
+function bIR(oc,sr,T){const n=Math.round(sr*T),b=oc.createBuffer(2,n,sr);let s=12345;const rnd=()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x3fffffff-1};
+  for(let c=0;c<2;c++){const d=b.getChannelData(c);let lp=0;for(let i=0;i<n;i++){const t=i/sr,env=Math.exp(-6.9*t/T)*Math.min(1,t/0.01);lp+=(rnd()-lp)*(0.55-0.35*t/T);d[i]=lp*env}}
+  return b}
+async function bPolish(){
+  const C=B.comp;if(!C)return;const pk=bPolKey();if(C.pol&&C.polKey===pk)return;
+  const s=SONGS[cur],sr=C.sr,N=C.tuned.length;if(!C.segs.length)return;
+  const a0=Math.max(0,Math.round((Math.min(...C.segs.map(g=>g.a))-0.5)*sr)),b0=Math.min(N,Math.round((Math.max(...C.segs.map(g=>g.b))+4)*sr)),n=b0-a0,oc=new OfflineAudioContext(2,n,sr);
+  const buf=oc.createBuffer(1,n,sr);buf.copyToChannel(C.tuned.subarray(a0,b0),0);const src=oc.createBufferSource();src.buffer=buf;
+  const P=bE('bPol').value/100,SP=bE('bSpace').value/100,DB=bE('bDbl').checked;
+  const bq=(type,f,g,q)=>{const b=oc.createBiquadFilter();b.type=type;b.frequency.value=f;if(g!=null)b.gain.value=g;if(q!=null)b.Q.value=q;return b};
+  const cmp=oc.createDynamicsCompressor();cmp.threshold.value=-10-18*P;cmp.ratio.value=1+5*P;cmp.attack.value=0.004;cmp.release.value=0.12;cmp.knee.value=6;
+  const mk=oc.createGain();mk.gain.value=Math.pow(10,6*P/20);
+  src.connect(bq('highpass',70+50*P,null,0.7)).connect(bq('peaking',320,-4*P,1)).connect(bq('peaking',3200,3*P,0.9)).connect(bq('peaking',7000,-2.5*P,3)).connect(bq('highshelf',10000,6*P)).connect(cmp).connect(mk);
+  const bus=oc.createGain();mk.connect(bus);bus.connect(oc.destination);
+  if(DB)for(const [d,pan,rate] of [[0.014,-0.85,0.31],[0.021,0.85,0.43]]){
+    const dl=oc.createDelay(0.1);dl.delayTime.value=d;const lfo=oc.createOscillator();lfo.frequency.value=rate;const lg=oc.createGain();lg.gain.value=0.0015;lfo.connect(lg).connect(dl.delayTime);lfo.start();
+    const g=oc.createGain();g.gain.value=0.4;const pn=oc.createStereoPanner();pn.pan.value=pan;mk.connect(dl).connect(g).connect(pn).connect(bus)}
+  if(SP>0){
+    const pre=oc.createDelay(0.2);pre.delayTime.value=0.025;const conv=oc.createConvolver();conv.normalize=true;conv.buffer=bIR(oc,sr,1.2+1.8*SP);
+    const rg=oc.createGain();rg.gain.value=0.6*SP;mk.connect(pre).connect(bq('highpass',350,null,0.7)).connect(bq('lowpass',7500,null,0.7)).connect(conv).connect(rg).connect(bus);
+    const dt=Math.min(1.5,60/bBpm(s)*0.75),send=oc.createGain();send.gain.value=0.22*SP;mk.connect(send);
+    const f1=bq('highpass',450,null,0.7),f2=bq('lowpass',4500,null,0.7);send.connect(f1).connect(f2);
+    for(const [mul,pan] of [[1,-0.7],[2,0.7]]){const d=oc.createDelay(4);d.delayTime.value=dt*mul;const fb=oc.createGain();fb.gain.value=0.3;const pn=oc.createStereoPanner();pn.pan.value=pan;
+      f2.connect(d);d.connect(fb).connect(d);d.connect(pn).connect(bus)}}
+  src.start();const out=await oc.startRendering();
+  const L=out.getChannelData(0),R=out.getChannelData(1);let pk2=0,e=0,cnt=0;
+  for(let i=0;i<n;i++){const a=Math.max(Math.abs(L[i]),Math.abs(R[i]));if(a>pk2)pk2=a;if(a>0.003){e+=L[i]*L[i]+R[i]*R[i];cnt+=2}}
+  const rms=cnt?Math.sqrt(e/cnt):0.1,gn=Math.min(0.13/Math.max(rms,1e-4),0.95/Math.max(pk2,1e-4));
+  const l=new Float32Array(N),r=new Float32Array(N);for(let i=0;i<n;i++){l[a0+i]=L[i]*gn;r[a0+i]=R[i]*gn}
+  if(B.comp===C){C.pol=[l,r];C.polKey=pk;B.vbuf=null}}
+let bBuildT=null;
+function bBuildSoon(ms){clearTimeout(bBuildT);bBuildT=setTimeout(()=>bBuild(),ms??300)}
+async function bBuild(){
+  const s=SONGS[cur],sid=s.id,n=++B.busy,wasPlaying=!!B.playing,pos=B.pos;
   try{
-    const g=await bGuide(s,!follow).catch(()=>null);
-    if(n!==B.busy)return;
-    bSay('Tuning…');
-    const r=await bCall({type:'tune',key:g?s.id:null,start:bStart(),mode:follow&&g?'guide':'key',scale:bScale(),amount:bE('bAmt').value/100,tau:bTau(+bE('bSpd').value)});
-    if(n!==B.busy||bTake()!==t)return;
-    t.tuned=r.y;t.tm=r.tm;
-    let sum=0,cnt=0;for(let i=0;i<r.tm.length;i++){const m=t.tr.midi[i];if(m===m&&r.tm[i]===r.tm[i]){sum+=Math.abs(r.tm[i]-m);cnt++}}
-    const cents=cnt?Math.round(sum/cnt*100):0;
-    bSay((pre?pre+' ':'')+(cnt?'Tuned to '+bKeyName()+': your notes moved '+cents+' cents on average. Press Play take, then Hear it raw to compare.':'I couldn\u2019t hear any sung notes in that take. Is it the vocal on its own, and loud enough?'));
-    bButtons();bDraw();if(B.playing){const p=B.pos;bStop();B.pos=p;bPlay()}
-  }catch(e){bSay('Tuning failed: '+e.message)}}
+    const a=await bMetas(sid);if(n!==B.busy)return;
+    if(!a||!a.length){B.comp=null;B.vbuf=null;bButtons();bDraw();if(B.after){bSay(B.after);B.after=''}return}
+    bEnsureUse(sid,a);await bAc();
+    const U=bUse(sid),ids=new Set(Object.values(U).filter(Boolean)),ms=a.filter(m=>ids.has(m.id));
+    let i=0;for(const m of ms){i++;if(!B.parts[m.id]){bSay(`Loading take ${i} of ${ms.length}…`);await bLoadPart(m);if(n!==B.busy)return}}
+    i=0;for(const m of ms){i++;const p=B.parts[m.id];if(p.tkey!==bPostKey()){bSay(`Tuning part ${i} of ${ms.length} to ${bKeyName()}…`);await bTunePart(p,s);if(n!==B.busy)return}}
+    if(!ms.length){B.comp=null;B.vbuf=null}else{bComp(s);bSay('Polishing your vocal…');await bPolish();if(n!==B.busy)return}
+    let moved=0,cnt=0;for(const m of ms){const p=B.parts[m.id];if(p&&p.tr&&p.tm)for(let k=0;k<p.tm.length;k++){const v=p.tr.midi[k],t=p.tm[k];if(v===v&&t===t){moved+=Math.abs(t-v);cnt++}}}
+    const C2=B.comp,done=bSecs(s).filter(x=>U[x.id]||(C2&&C2.segs.some(g=>g.a<=(x.t+x.e)/2&&g.b>=(x.t+x.e)/2))).length;
+    if(ms.length&&B.comp&&!B.comp.segs.length){bSay((B.after?B.after+' ':'')+'None of your takes in use lands on a sung part yet. For a file take, press Auto-sync file take or set Sync.');B.after='';bButtons();bDraw();return}
+    bSay((B.after?B.after+' ':'')+(ms.length?`Your vocal is ready: ${done} of ${bSecs(s).length} parts, tuned to ${bKeyName()} (your notes moved ${cnt?Math.round(moved/cnt*100):0} cents on average). Press Play my vocal.`:'No takes in use. Pick one in the list below.'));B.after='';
+    bButtons();bDraw();if(wasPlaying&&!B.playing&&B.comp){B.pos=pos;bPlay()}
+  }catch(e){if(n===B.busy){bSay('Could not build your vocal: '+e.message);bButtons()}}}
+let bPolT=null;
+function bPolishSoon(){clearTimeout(bPolT);bPolT=setTimeout(async()=>{const C=B.comp;if(!C)return;const n=++B.busy,was=!!B.playing,pos=B.pos;bSay('Polishing your vocal…');
+  try{await bPolish();if(n!==B.busy)return;bSay('Polish updated.');bButtons();if(was){bStop();B.pos=pos;bPlay()}}catch(e){bSay('Polish failed: '+e.message)}},350)}
 function bKeyChanged(){
   const s=SONGS[cur];B.keys[s.id]={root:+bE('bRoot').value,sc:bE('bScale').value};
   bE('bRoot').disabled=bE('bScale').value==='chr'||bE('bScale').value==='guide';
-  if(B.live)bLiveParams();
-  if(bTake())bTune();else{if(B.live)bSay('Live tune on, in '+bKeyName()+'.');bDraw()}}
-/* live tune: hear yourself tuned through headphones, no recording */
-function bLiveParams(){if(B.live)B.live.node.port.postMessage({scale:bScale(),amount:bE('bAmt').value/100,tau:bTau(+bE('bSpd').value),lat:bE('bTight').checked?22:6})}
+  if(B.live)bLiveParams();bBuildSoon(100);bDraw()}
+
+/* ---------- live tune: hear yourself tuned through headphones; never recorded ---------- */
+function bLiveParams(){if(B.live)B.live.node.port.postMessage({scale:bScale(),amount:bE('bLAmt').value/100,tau:bTau(+bE('bLSpd').value),lat:bE('bTight').checked?22:6})}
 async function bLive(){
   if(B.live){bLiveStop();return}
   const ready=bAc();bE('bMic').hidden=true;
@@ -430,47 +602,52 @@ async function bLive(){
     node.port.onmessage=e=>{const L=B.live;if(!L)return;const q=e.data,now=performance.now()/1000;
       L.hist.push({m:q.m,t:q.t,tw:now,ts:audio.paused?null:audio.currentTime});
       while(L.hist.length&&now-L.hist[0].tw>30)L.hist.shift()};
-    bSay('Live tune on, in '+bKeyName()+'. Sing: you\u2019ll hear yourself tuned. Press Play at the top to sing along with the song.');
+    bSay('Live tune on, in '+bKeyName()+'. You\u2019ll hear yourself tuned while you sing and record; your recording stays raw and gets its own post tune afterwards.');
     bButtons();bGuide(s,true).then(()=>bDraw()).catch(()=>{});
     const loop=()=>{if(!B.live)return;if(!B.playing&&!B.rec)bDraw();B.live.raf=requestAnimationFrame(loop)};B.live.raf=requestAnimationFrame(loop)
   }catch(e){try{stream.getTracks().forEach(t=>t.stop())}catch(x){}B.live=null;bButtons();bSay('Could not start live tune: '+e.message)}}
 function bLiveStop(){const L=B.live;if(!L)return;B.live=null;cancelAnimationFrame(L.raf);
   try{L.stream.getTracks().forEach(t=>t.stop());L.src.disconnect();L.node.disconnect();L.gain.disconnect()}catch(e){}
   bButtons();bSay('Live tune off.');bDraw()}
-/* playback */
+
+/* ---------- playback ---------- */
 function bStop(){const p=B.playing;if(!p)return;B.playing=null;for(const n of p.nodes){try{n.stop()}catch(e){}}cancelAnimationFrame(p.raf);bButtons()}
+function bVoxBuf(c){
+  const C=B.comp,v=B.view==='pol'&&C.pol?'pol':B.view==='raw'?'raw':'tuned',key=C.ver+v;
+  if(B.vbuf&&B.vbuf.key===key)return B.vbuf.buf;
+  let b;if(v==='pol'){b=c.createBuffer(2,C.pol[0].length,C.sr);b.copyToChannel(C.pol[0],0);b.copyToChannel(C.pol[1],1)}
+  else{const x=v==='raw'?C.raw:C.tuned;b=c.createBuffer(1,x.length,C.sr);b.copyToChannel(x,0)}
+  B.vbuf={key,buf:b};return b}
 async function bPlay(){
-  if(B.playing){bStop();bSay('Stopped. Press Play take to carry on from here.');return}
-  const s=SONGS[cur],t=bTake();if(!t||!s.bed)return;
+  if(B.playing){bStop();bSay('Stopped. Press Play my vocal to carry on from here.');return}
+  const s=SONGS[cur],C=B.comp;if(!C||C.sid!==s.id||!s.bed)return;
   const c=await bAc();audio.pause();$('#play').textContent='Play';
   bSay('Loading the backing…');
   const bed=await bLoad(s.bed),gd=s.vox?await bLoad(s.vox).catch(()=>null):null;
-  const len=bed.duration;if(B.pos>=len-0.5)B.pos=Math.max(0,t.start-1);
+  const len=bed.duration;if(B.pos>=len-0.5)B.pos=C.segs.length?Math.max(0,C.segs[0].a-1):0;
   const T0=B.pos,t0=c.currentTime+0.08,nodes=[],gains={};
-  const add=(buf,g,off,when,name)=>{const src=c.createBufferSource();src.buffer=buf;const gn=c.createGain();gn.gain.value=g;src.connect(gn).connect(c.destination);src.start(when,Math.max(0,off));nodes.push(src);gains[name]=gn};
-  add(bed,bE('bBed').value/100,T0,t0,'bed');
-  if(gd)add(gd,bE('bGuide').value/100,T0,t0,'guide');
-  const vx=B.raw||!t.tuned?t.x:t.tuned,vb=c.createBuffer(1,vx.length,t.sr);vb.copyToChannel(vx,0);
-  const vs=bStart();
-  if(T0<vs)add(vb,bE('bVox').value/100,0,t0+(vs-T0),'vox');else if(T0-vs<vb.duration)add(vb,bE('bVox').value/100,T0-vs,t0,'vox');
+  const add=(buf,g,name)=>{const src=c.createBufferSource();src.buffer=buf;const gn=c.createGain();gn.gain.value=g;src.connect(gn).connect(c.destination);src.start(t0,Math.max(0,T0));nodes.push(src);gains[name]=gn};
+  add(bed,bE('bBed').value/100,'bed');if(gd)add(gd,bE('bGuide').value/100,'guide');add(bVoxBuf(c),bE('bVox').value/100,'vox');
   B.playing={t0,T0,nodes,gains,raf:0,len};
-  bSay(B.raw?'Playing your raw take.':'Playing your tuned take.');bButtons();
+  bSay(B.view==='raw'?'Playing your raw vocal.':B.view==='tuned'?'Playing your vocal, tuned but not polished.':'Playing your polished vocal.');bButtons();
   const step=()=>{const p=B.playing;if(!p)return;B.pos=p.T0+(c.currentTime-p.t0);
-    if(B.pos>=p.len){bStop();B.pos=Math.max(0,t.start-1);bDraw();return}
+    if(B.pos>=p.len){bStop();B.pos=0;bDraw();return}
     bDraw();p.raf=requestAnimationFrame(step)};
   B.playing.raf=requestAnimationFrame(step)}
 function bGain(name,v){for(const p of[B.playing,B.rec])if(p&&p.gains&&p.gains[name])p.gains[name].gain.value=v;if(name==='vox'&&B.live)B.live.gain.gain.value=v}
-/* recording */
+
+/* ---------- recording: one part at a time (count-in, auto stop) or from a part to the end ---------- */
 async function bRec(){
   if(B.rec){bRecStop();return}
   const s=SONGS[cur];if(!s.bed)return;
+  const x=s.secs.find(q=>q.id===bE('bFrom').value)||bSecs(s)[0],part=bE('bPart').checked;
   const ready=bAc();bE('bMic').hidden=true;
   let stream;try{stream=await bMic()}catch(e){bNoMic();return}
   try{
     bStop();await ready;const c=await bMod('booth-rec.js');audio.pause();$('#play').textContent='Play';
     bSay('Loading the backing…');
     const bed=await bLoad(s.bed),gd=s.vox?await bLoad(s.vox).catch(()=>null):null;
-    const from=+bE('bFrom').value||0,T0=Math.max(0,from-4);
+    const T0=Math.max(0,x.t-4),stopAt=part?Math.min(bed.duration,x.e+0.6):bed.duration;
     const src=c.createMediaStreamSource(stream),node=new AudioWorkletNode(c,'booth-rec',{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:'explicit'});
     const sink=c.createGain();sink.gain.value=0;src.connect(node).connect(sink).connect(c.destination);
     const chunks=[],meter=bE('bMeter').firstChild;let peak=0;
@@ -480,82 +657,44 @@ async function bRec(){
     add(bed,bE('bBed').value/100,'bed');if(gd)add(gd,bE('bGuide').value/100,'guide');
     const tr=stream.getAudioTracks()[0],st=tr&&tr.getSettings?tr.getSettings():{};
     const lat=(c.outputLatency||0)+(c.baseLatency||0)+(typeof st.latency==='number'?st.latency:0.01);
-    B.rec={sid:s.id,stream,src,node,sink,chunks,t0,T0,nodes,gains,lat,len:bed.duration,raf:0};
-    bE('bRec').textContent='Stop recording';bE('bRec').classList.add('live');bE('bMeter').hidden=false;bButtons();
+    B.rec={sid:s.id,sec:part?x.id:'*',name:part?x.name:'Whole take from '+x.name,stream,src,node,sink,chunks,t0,T0,nodes,gains,lat,len:stopAt,from:x.t,raf:0};
+    bE('bRec').textContent='Stop';bE('bRec').classList.add('live');bE('bMeter').hidden=false;bButtons();
     bGuide(s,true).catch(()=>{});
     const tick=()=>{const r=B.rec;if(!r)return;const now=r.T0+(c.currentTime-r.t0);B.pos=Math.max(0,now);
-      bSay(now<from?'Get ready… '+Math.ceil(from-now):'Recording · '+fmt(now));meter.style.width=Math.min(100,peak*140)+'%';meter.style.background=peak>0.9?'var(--acc)':'var(--ok)';peak*=0.85;
+      bSay(now<r.from?(part?x.name+' in ':'Get ready… ')+Math.ceil(r.from-now):'Recording '+(part?x.name+' \u00b7 ends at '+fmt(r.len):'')+' \u00b7 '+fmt(now));
+      meter.style.width=Math.min(100,peak*140)+'%';meter.style.background=peak>0.9?'var(--acc)':'var(--ok)';peak*=0.85;
       if(now>=r.len){bRecStop();return}bDraw();r.raf=requestAnimationFrame(tick)};
     B.rec.raf=requestAnimationFrame(tick)
-  }catch(e){try{stream.getTracks().forEach(t=>t.stop())}catch(x){}B.rec=null;bSay('Could not start recording: '+e.message)}}
+  }catch(e){try{stream.getTracks().forEach(t=>t.stop())}catch(x){}B.rec=null;bButtons();bSay('Could not start recording: '+e.message)}}
 function bRecStop(quiet){
   const r=B.rec;if(!r)return;B.rec=null;cancelAnimationFrame(r.raf);
   try{r.node.port.postMessage('stop')}catch(e){}
   for(const n of r.nodes){try{n.stop()}catch(e){}}
   try{r.stream.getTracks().forEach(t=>t.stop());r.src.disconnect();r.node.disconnect()}catch(e){}
-  bE('bRec').textContent='Record';bE('bRec').classList.remove('live');bE('bMeter').hidden=true;
+  bE('bRec').classList.remove('live');bE('bMeter').hidden=true;
   if(!r.chunks.length){bButtons();if(!quiet)bSay('Nothing was recorded.');return}
   const sr=bctx.sampleRate,F0=r.chunks[0].f,n=r.chunks.reduce((a,q)=>a+q.d.length,0),x=new Float32Array(n);let o=0;
   for(const q of r.chunks){x.set(q.d,o);o+=q.d.length}
-  const start=r.T0+(F0/sr-r.t0)-r.lat,sid=r.sid,kept=tkKeep(sid,x,sr,start);
-  if(SONGS[cur].id===sid)bSetTake(x,sr,start,'New take').catch(()=>{});
-  kept.then(id=>{const t=B.takes[sid];if(t&&t.x===x)t.id=id;if(SONGS[cur].id===sid)bTakesRender();bMsg('Take kept on this device.')})
-    .catch(e=>{bMsg('Couldn\u2019t keep this take on the device ('+(e&&e.message||'storage blocked')+'). Use Save tuned vocal before you leave the page.')})}
-async function bNoMic(){
-  const el=bE('bMic');el.hidden=false;
+  const start=r.T0+(F0/sr-r.t0)-r.lat,sid=r.sid,s=SONGS.find(q=>q.id===sid);
+  tkKeep({sid,sec:r.sec,sr,start},x).then(async id=>{
+    const U=bUse(sid);U[r.sec]=id;
+    if(r.sec==='*')for(const q of bSecs(s))if(q.t>=r.from-0.1&&U[q.id])U[q.id]=0; // a whole take takes over every part it covers
+    bStore('lyricroomUse',B.use);
+    const l=((await bMetas(sid))||[]).filter(m=>(m.sec||'*')===r.sec).length;
+    let msg=r.name+' recorded (take '+l+').';
+    if(SONGS[cur].id===sid&&r.sec!=='*'){const secs=bSecs(s),k=secs.findIndex(q=>q.id===r.sec);
+      if(k+1<secs.length){bE('bFrom').value=secs[k+1].id;msg+=' Next up: '+secs[k+1].name+'. Press Record when you\u2019re ready.'}else msg+=' That was the last part.'}
+    B.after=msg;bMsg('Take kept on this device.');
+    if(SONGS[cur].id===sid){bButtons();await bPartsRender();bBuild()}})
+  .catch(e=>{bMsg('Couldn\u2019t keep this take on the device ('+(e&&e.message||'storage blocked')+').');bButtons()});
+  bButtons();bSay('Saving '+r.name+'…')}
+async function bNoMic(){const el=bE('bMic');el.hidden=false;
   el.textContent='The microphone is blocked. Allow it for this site (tap the lock or settings icon next to the address bar), then reload the page.'}
-
-/* takes kept on this device: every recording is stored the moment it stops */
-const TK={p:null,asked:false};
-function tkDb(){if(!TK.p)TK.p=new Promise((res,rej)=>{try{const r=indexedDB.open('lyricroomTakes',1);
-  r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('meta',{keyPath:'id',autoIncrement:true}).createIndex('sid','sid');d.createObjectStore('pcm')};
-  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error||new Error('storage blocked'))}catch(e){rej(e)}});return TK.p}
-const tkQ=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
-const tkDone=tx=>new Promise((res,rej)=>{tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error||new Error('storage full'))});
-function tkI16(x){const y=new Int16Array(x.length);for(let i=0;i<x.length;i++){const v=x[i];y[i]=v>=1?32767:v<=-1?-32768:Math.round(v*32767)}return y}
-function tkF32(y){const x=new Float32Array(y.length);for(let i=0;i<y.length;i++)x[i]=y[i]/32768;return x}
-async function tkKeep(sid,x,sr,start){
-  const d=await tkDb(),pcm=tkI16(x).buffer,tx=d.transaction(['meta','pcm'],'readwrite');let id=null;
-  const m=tx.objectStore('meta').add({sid,when:Date.now(),dur:x.length/sr,sr,start});m.onsuccess=()=>{id=m.result;tx.objectStore('pcm').put(pcm,id)};
-  await tkDone(tx);
-  if(!TK.asked){TK.asked=true;try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}}
-  return id}
-async function tkList(sid){const d=await tkDb();const a=await tkQ(d.transaction('meta').objectStore('meta').index('sid').getAll(sid));return a.sort((p,q)=>q.when-p.when)}
-async function tkGet(id){const d=await tkDb();const b=await tkQ(d.transaction('pcm').objectStore('pcm').get(id));if(!b)throw new Error('take not found');return tkF32(new Int16Array(b))}
-async function tkDel(id){const d=await tkDb(),tx=d.transaction(['meta','pcm'],'readwrite');tx.objectStore('meta').delete(id);tx.objectStore('pcm').delete(id);await tkDone(tx)}
-function tkWav(x,sr){const n=x.length,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
-  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
-  new Int16Array(b,44,n).set(tkI16(x));return new Blob([b],{type:'audio/wav'})}
-function bDownload(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
-async function bUseTake(m,n){const sid=m.sid;try{bStop();bSay('Opening take '+n+'…');const x=await tkGet(m.id);if(SONGS[cur].id!==sid)return;await bSetTake(x,m.sr,m.start,'Take '+n,m.id,'Take '+n+'.')}catch(e){bSay('Could not open that take: '+e.message)}}
-async function bSaveRaw(m,n){
-  try{bMsg('Preparing…');const x=await tkGet(m.id),off=Math.round(m.start*m.sr);let y=x;
-    if(off>0){y=new Float32Array(off+x.length);y.set(x,off)}else if(off<0)y=x.subarray(Math.min(x.length,-off));
-    const s=SONGS.find(q=>q.id===m.sid)||SONGS[cur];bDownload(tkWav(y,m.sr),s.title.replace(/[^A-Za-z0-9 ._-]/g,'')+' - take '+n+' raw.wav');
-    bMsg('Take '+n+' saved. It starts at the top of the song, so it lines up with the backing at bar 1.')}catch(e){bMsg('Could not save: '+e.message)}}
-async function bTakesRender(){
-  const el=bE('bTakes');if(!el)return;const s=SONGS[cur],sid=s.id;let a;
-  try{a=await tkList(sid)}catch(e){el.textContent='Takes can\u2019t be kept in this browser ('+(e&&e.message||'storage blocked')+'), so save each one as a file.';return}
-  if(SONGS[cur].id!==sid)return;el.textContent='';if(!a.length)return;
-  const h=document.createElement('b');h.textContent='Your takes on '+s.title+', kept on this device';el.append(h);
-  const now=bTake();
-  a.forEach((m,i)=>{const n=a.length-i,inUse=!!(now&&now.id===m.id),row=document.createElement('div');row.className='trow';
-    const lab=document.createElement('span');lab.textContent='Take '+n+' · '+new Date(m.when).toLocaleString([],{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+' · '+fmt(m.dur)+(inUse?' · in use':'');if(inUse)lab.className='inuse';
-    const use=document.createElement('button');use.className='btn';use.textContent=inUse?'In use':'Use';use.disabled=inUse;use.onclick=()=>bUseTake(m,n);
-    const sv=document.createElement('button');sv.className='btn';sv.textContent='Save (wav)';sv.onclick=()=>bSaveRaw(m,n);
-    const del=document.createElement('button');del.className='btn';del.textContent='Delete';
-    del.onclick=async()=>{if(!confirm('Delete take '+n+'? It can\u2019t be brought back.'))return;
-      try{await tkDel(m.id);const t=bTake();if(t&&t.id===m.id){bStop();delete B.takes[sid];bSong()}else bTakesRender()}catch(e){bMsg('Could not delete: '+e.message)}};
-    row.append(lab,use,sv,del);el.append(row)})}
-async function bRestoreLatest(){
-  const sid=SONGS[cur].id;
-  try{const a=await tkList(sid);if(!a.length||SONGS[cur].id!==sid||bTake()||B.rec)return;
-    const m=a[0],x=await tkGet(m.id);if(SONGS[cur].id!==sid||bTake()||B.rec)return;
-    await bSetTake(x,m.sr,m.start,'Take '+a.length,m.id,'Your last take (take '+a.length+') is back.')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&B.rec)bRecStop()});
 window.addEventListener('pagehide',()=>{if(B.rec)bRecStop()});
 tkDb().catch(()=>{});
-/* the pitch graph */
+
+/* ---------- the pitch graph ---------- */
 const bProbe=document.createElement('span');bProbe.hidden=true;document.body.append(bProbe);
 function bCol(v){bProbe.style.color='var('+v+')';return getComputedStyle(bProbe).color}
 function bDraw(){
@@ -563,16 +702,18 @@ function bDraw(){
   const w=cv.clientWidth,h=cv.clientHeight,dpr=window.devicePixelRatio||1;
   if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
   const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
-  const s=SONGS[cur],t=bTake(),st=bStart(),span=w<500?7:12;
+  const s=SONGS[cur],C=B.comp&&B.comp.sid===s.id?B.comp:null,nd=bNud(),span=w<500?7:12;
   const liveView=!!B.live&&!B.playing&&!B.rec,wall=liveView&&audio.paused;
   const now=liveView?(wall?performance.now()/1000:audio.currentTime):B.pos;
   const a=now-span*(wall?0.85:liveView?0.45:0.3),b=a+span;
   const guide=!wall&&B.gtr&&B.gk===s.id?B.gtr:null;
-  const run=(tr,off,ys,cb)=>{if(!tr)return;const i0=Math.max(0,Math.floor((a-off-tr.t0)/tr.hop)),i1=Math.min(ys.length-1,Math.ceil((b-off-tr.t0)/tr.hop));for(let i=i0;i<=i1;i++)cb(off+tr.t0+i*tr.hop,ys[i])};
+  const run=(tr,off,ys,cb,lo2,hi2)=>{if(!tr)return;const A=Math.max(a,lo2??-1e9),Bn=Math.min(b,hi2??1e9);if(Bn<=A)return;
+    const i0=Math.max(0,Math.floor((A-off-tr.t0)/tr.hop)),i1=Math.min(ys.length-1,Math.ceil((Bn-off-tr.t0)/tr.hop));for(let i=i0;i<=i1;i++)cb(off+tr.t0+i*tr.hop,ys[i])};
   const lp=[];if(B.live)for(const q of B.live.hist){const x=wall?q.tw:q.ts;if(x!=null&&x>=a&&x<=b)lp.push({x,m:q.m,t:q.t})}
+  const segs=!wall&&C?C.segs.filter(q=>q.p.tr):[];
   const vals=[];
   if(guide)run(guide,0,guide.midi,(x,m)=>{if(m===m)vals.push(m)});
-  if(!wall&&t&&t.tr)run(t.tr,st,t.tr.midi,(x,m)=>{if(m===m)vals.push(m)});
+  for(const q of segs)run(q.p.tr,q.p.start+nd,q.p.tr.midi,(x,m)=>{if(m===m)vals.push(m)},q.a,q.b);
   for(const q of lp)if(q.m===q.m)vals.push(q.m);
   let lo=52,hi=72;
   if(vals.length>4){vals.sort((p,q)=>p-q);lo=Math.floor(vals[Math.floor(vals.length*0.02)])-2;hi=Math.ceil(vals[Math.floor(vals.length*0.98)])+2;if(hi-lo<12){const m=(hi+lo)/2;lo=Math.floor(m-6);hi=lo+12}}
@@ -583,20 +724,24 @@ function bDraw(){
   for(let m=Math.ceil(lo);m<=hi;m++){const pc=((m%12)+12)%12,inS=sc.includes(pc),y=Y(m);
     g.strokeStyle=cLine;g.globalAlpha=inS?1:0.3;g.lineWidth=inS?1.2:1;g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke();
     if(inS&&(hi-lo<=16||pc===sc[0])){g.globalAlpha=1;g.fillStyle=cMute;g.fillText(NN[pc]+(Math.floor(m/12)-1),4,y)}}
+  // the parts: shaded where a part is recorded
+  if(!wall)for(const x of bSecs(s)){if(x.e<a||x.t>b)continue;const U=bUse(s.id);g.globalAlpha=U[x.id]?0.07:0.03;g.fillStyle=U[x.id]?cAcc:cInk;g.fillRect(X(x.t),0,X(x.e)-X(x.t),h);
+    g.globalAlpha=0.6;g.fillStyle=cMute;g.textAlign='left';g.fillText(x.name,Math.max(4,X(x.t)+4),10)}
   g.globalAlpha=1;g.lineCap='round';g.lineJoin='round';
-  const line=(tr,off,ys,col,lw)=>{if(!tr||!ys)return;g.strokeStyle=col;g.lineWidth=lw;g.beginPath();let on=false;
-    run(tr,off,ys,(x,m)=>{if(m!==m){on=false;return}const px=X(x),py=Y(m);if(on)g.lineTo(px,py);else{g.moveTo(px,py);on=true}});g.stroke()};
+  const line=(tr,off,ys,col,lw,lo2,hi2)=>{if(!tr||!ys)return;g.strokeStyle=col;g.lineWidth=lw;g.beginPath();let on=false;
+    run(tr,off,ys,(x,m)=>{if(m!==m){on=false;return}const px=X(x),py=Y(m);if(on)g.lineTo(px,py);else{g.moveTo(px,py);on=true}},lo2,hi2);g.stroke()};
   if(guide)line(guide,0,guide.midi,cSage,5);
-  if(!wall&&t&&t.tr){line(t.tr,st,t.tr.midi,cMute,1.5);if(t.tm&&!B.raw)line(t.tr,st,t.tm,cAcc,2.5)}
+  for(const q of segs){line(q.p.tr,q.p.start+nd,q.p.tr.midi,cMute,1.5,q.a,q.b);if(q.p.tm&&B.view!=='raw')line(q.p.tr,q.p.start+nd,q.p.tm,cAcc,2.5,q.a,q.b)}
   const trail=(key,col,lw)=>{g.strokeStyle=col;g.lineWidth=lw;g.beginPath();let on=false,px0=-1;
     for(const q of lp){const m=q[key];if(m!==m||(on&&q.x-px0>0.12)){on=false;if(m!==m)continue}const px=X(q.x),py=Y(m);if(on)g.lineTo(px,py);else{g.moveTo(px,py);on=true}px0=q.x}g.stroke()};
   if(lp.length){trail('m',cMute,1.5);trail('t',cAcc,2.5)}
   const px=X(now);g.strokeStyle=cInk;g.lineWidth=2;g.beginPath();g.moveTo(px,0);g.lineTo(px,h);g.stroke();
-  if(!t&&!guide&&!lp.length){g.fillStyle=cMute;g.textAlign='center';g.fillText(B.live?'Sing, and your pitch shows here':'Your voice and the guide melody show here',w/2,h/2);g.textAlign='start'}
-  const len=s.secs[s.secs.length-1].e;let lt='';
+  if(!segs.length&&!guide&&!lp.length){g.fillStyle=cMute;g.textAlign='center';g.fillText(B.live?'Sing, and your pitch shows here':'Your voice and the guide melody show here',w/2,h/2);g.textAlign='start'}
+  const len=bLen(s);let lt='';
   if(B.live){const q=B.live.hist[B.live.hist.length-1];if(q&&q.m===q.m&&performance.now()/1000-q.tw<0.3){const nm=v=>NN[((Math.round(v)%12)+12)%12]+(Math.floor(Math.round(v)/12)-1),c=Math.round((q.m-Math.round(q.m))*100);lt='You: '+nm(q.m)+' '+(c>=0?'+':'\u2212')+Math.abs(c)+'\u00a2 \u2192 '+nm(q.t)}else lt='Listening\u2026'}
   bE('bTime').textContent=wall?lt:(lt?lt+' \u00b7 ':'')+fmt(now)+' / '+fmt(len)}
-/* saving */
+
+/* ---------- saving ---------- */
 async function bLame(){
   if(window.lamejs)return window.lamejs;
   for(const u of['https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js','https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js','https://unpkg.com/lamejs@1.2.1/lame.min.js']){
@@ -609,42 +754,65 @@ async function bMp3(chs,sr){
     if(k%400===399){bMsg('Encoding… '+Math.round(i/n*100)+'%');await new Promise(r=>setTimeout(r))}}
   const f=enc.flush();if(f.length)out.push(new Uint8Array(f));return new Blob(out,{type:'audio/mpeg'})}
 async function bSave(mix){
-  const s=SONGS[cur],t=bTake();if(!t||!t.tuned)return;
+  const s=SONGS[cur],C=B.comp;if(!C||C.sid!==s.id)return;
   try{
-    if(B.dl===undefined)B.dl=null;
-    if(!B.dl)B.dl={save:async({filename,data})=>{const u=URL.createObjectURL(data),a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}};
-    bMsg('Preparing…');const sr=t.sr,off=Math.round(bStart()*sr),voc=t.tuned,gv=bE('bVox').value/100;
+    bMsg('Preparing…');const v=B.view==='pol'&&C.pol?C.pol:B.view==='raw'?[C.raw]:[C.tuned],gv=bE('bVox').value/100,sr=C.sr;
     let chs;
-    if(!mix){const n=Math.max(0,off)+voc.length-Math.max(0,-off),y=new Float32Array(Math.max(1,n));y.set(off>=0?voc:voc.subarray(-off),Math.max(0,off));chs=[y]}
-    else{const bed=await bLoad(s.bed),gb=bE('bBed').value/100,n=bed.length;chs=[0,1].map(c=>{const d=bed.getChannelData(Math.min(c,bed.numberOfChannels-1)),y=new Float32Array(n);
-        for(let i=0;i<n;i++){const j=i-off;y[i]=d[i]*gb+(j>=0&&j<voc.length?voc[j]*gv:0)}return y})}
-    const blob=await bMp3(chs,sr);bMsg('Saving…');
-    const name=s.title.replace(/[^A-Za-z0-9 ._-]/g,'')+(mix?' - mix with tuned vocal.mp3':' - tuned vocal.mp3');
-    await B.dl.save({filename:name,data:blob});bMsg(mix?'Mix saved.':'Tuned vocal saved. It starts at the top of the song, so it lines up with the backing at bar 1.')
-  }catch(e){bMsg(e&&e.code==='declined'?'Not saved.':'Could not save: '+(e&&(e.message||e.code)||'error'))}}
-/* wiring */
-bE('bRec').onclick=bRec;
+    if(!mix)chs=v.length>1?v:[v[0],v[0]];
+    else{const bed=await bLoad(s.bed),gb=bE('bBed').value/100,n=Math.max(bed.length,v[0].length);
+      chs=[0,1].map(c=>{const d=bed.getChannelData(Math.min(c,bed.numberOfChannels-1)),vv=v[Math.min(c,v.length-1)],y=new Float32Array(n);
+        for(let i=0;i<n;i++)y[i]=(i<d.length?d[i]*gb:0)+(i<vv.length?vv[i]*gv:0);return y})}
+    let last=chs[0].length;while(last>sr&&Math.abs(chs[0][last-1])<1e-4&&Math.abs(chs[1][last-1])<1e-4)last--;chs=chs.map(x=>x.subarray(0,Math.min(chs[0].length,last+sr)));
+    const blob=await bMp3(chs,sr);
+    const kind=B.view==='pol'?'polished':B.view==='raw'?'raw':'tuned';
+    bDownload(blob,s.title.replace(/[^A-Za-z0-9 ._-]/g,'')+(mix?' - mix with '+kind+' vocal.mp3':' - '+kind+' vocal.mp3'));
+    bMsg(mix?'Mix saved.':'Vocal saved. It starts at the top of the song, so it lines up with the backing at bar 1.')
+  }catch(e){bMsg('Could not save: '+(e&&e.message||'error'))}}
+
+/* ---------- song changes ---------- */
+function bSong(){
+  bStop();if(B.rec)bRecStop(true);
+  const s=SONGS[cur],k=bKey();bFromOpts();bE('bRoot').value=k.root;bE('bScale').value=k.sc;bE('bRoot').disabled=k.sc==='chr'||k.sc==='guide';
+  bE('bNudge').value=+B.nudge[s.id]||0;B.pos=0;if(B.comp&&B.comp.sid!==s.id){B.comp=null;B.vbuf=null}
+  const U=bUse(s.id),secs=bSecs(s),nx=secs.find(x=>!U[x.id]);if(nx)bE('bFrom').value=nx.id;
+  if(B.live){bLiveParams();bGuide(s,true).then(()=>bDraw()).catch(()=>{})}
+  bSay(B.live?'Live tune on, in '+bKeyName()+'.':'Headphones on. Pick a part and press Record: 4-second count-in, then it records that part and stops by itself.');
+  bButtons();bDraw();bPartsRender().then(()=>bBuild());
+  if(s.vox)bGuide(s,true).then(()=>bDraw()).catch(()=>{})}
+
+/* ---------- wiring ---------- */
+bE('bRec').onclick=()=>bRec();
 bE('bLive').onclick=bLive;
 bE('bPlay').onclick=bPlay;
-bE('bRaw').onclick=()=>{B.raw=!B.raw;bButtons();bDraw();if(B.playing){const p=B.pos;bStop();B.pos=p;bPlay()}};
+bE('bFrom').onchange=()=>{bButtons();bPartsRender()};
+bE('bPart').onchange=bButtons;
+for(const b of document.querySelectorAll('.bview .btn'))b.onclick=()=>{B.view=b.dataset.view;bButtons();bDraw();if(B.playing){const p=B.pos;bStop();B.pos=p;bPlay()}};
 bE('bFileLbl').onclick=()=>{bAc().catch(()=>{})};
 bE('bFileLbl').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();bE('bFile').click()}};
 bE('bFile').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
-  try{bStop();bSay('Opening '+f.name+'…');const c=await bAc();const b=await c.decodeAudioData(await f.arrayBuffer());
-    await bSetTake(bMono(b),b.sampleRate,0,f.name);
-    if(SONGS[cur].vox)bSay(bE('bState').textContent+' If it\u2019s out of time, press Auto-sync.')}
+  const s=SONGS[cur];
+  try{bStop();bSay('Opening '+f.name+'…');const c=await bAc();const b=await c.decodeAudioData(await f.arrayBuffer());const x=bMono(b);
+    const id=await tkKeep({sid:s.id,sec:'*',sr:b.sampleRate,start:0,file:f.name},x);const U=bUse(s.id);U['*']=id;bStore('lyricroomUse',B.use);
+    B.after=f.name+' added as a whole take.'+(s.vox?' If it\u2019s out of time, press Auto-sync file take.':'');await bPartsRender();bBuild()}
   catch(err){bSay('Could not open that file. Try a WAV or MP3.')}};
-bE('bAuto').onclick=async()=>{const s=SONGS[cur],t=bTake();if(!t||!s.vox)return;
-  try{await bGuide(s);bSay('Finding where your take sits…');const r=await bCall({type:'sync',key:s.id});
+bE('bAuto').onclick=async()=>{const s=SONGS[cur],U=bUse(s.id),p=U['*']&&B.parts[U['*']];if(!p||!s.vox)return;
+  try{await bGuide(s);bSay('Finding where your take sits…');
+    if(!p.tr||!(await bCall({type:'has',tkey:'p'+p.id})).has)p.tr=await bCall({type:'take',tkey:'p'+p.id,x:p.x.slice(),sr:p.sr});
+    const r=await bCall({type:'sync',tkey:'p'+p.id,key:s.id});
     if(r.score<0.25){bSay('Couldn\u2019t match the take to the guide melody, so it stays where it was.');return}
-    t.start=r.start;t.nudge=0;bE('bNudge').value=0;B.pos=Math.max(0,r.start-1);bTune('Synced: your take starts at '+fmt(r.start)+'.')}
+    p.start=r.start;p.tkey=null;await tkSet(p.id,{start:r.start});B.after='Synced: your take starts at '+fmt(r.start)+'.';bBuild()}
   catch(e){bSay('Auto-sync failed: '+e.message)}};
-bE('bNudge').oninput=()=>{const t=bTake();if(t)t.nudge=+bE('bNudge').value||0;bDraw();bTuneSoon()};
+bE('bNudge').oninput=()=>{B.nudge[SONGS[cur].id]=+bE('bNudge').value||0;bStore('lyricroomNudge',B.nudge);bDraw();bBuildSoon(500)};
 bE('bRoot').onchange=bKeyChanged;
 bE('bScale').onchange=bKeyChanged;
-bE('bAmt').oninput=()=>{bE('oAmt').textContent=bE('bAmt').value+'%';bLiveParams();bTuneSoon()};
-bE('bSpd').oninput=()=>{bE('oSpd').textContent=bSpdName(+bE('bSpd').value);bLiveParams();bTuneSoon()};
+bE('bLAmt').oninput=()=>{bE('oLAmt').textContent=bE('bLAmt').value+'%';bLiveParams()};
+bE('bLSpd').oninput=()=>{bE('oLSpd').textContent=bSpdName(+bE('bLSpd').value);bLiveParams()};
 bE('bTight').onchange=bLiveParams;
+bE('bPAmt').oninput=()=>{bE('oPAmt').textContent=bE('bPAmt').value+'%';bBuildSoon(400)};
+bE('bPSpd').oninput=()=>{bE('oPSpd').textContent=bSpdName(+bE('bPSpd').value);bBuildSoon(400)};
+bE('bPol').oninput=()=>{bE('oPol').textContent=bE('bPol').value+'%';bPolishSoon()};
+bE('bSpace').oninput=()=>{bE('oSpace').textContent=bE('bSpace').value+'%';bPolishSoon()};
+bE('bDbl').onchange=bPolishSoon;
 bE('bVox').oninput=()=>bGain('vox',bE('bVox').value/100);
 bE('bBed').oninput=()=>bGain('bed',bE('bBed').value/100);
 bE('bGuide').oninput=()=>bGain('guide',bE('bGuide').value/100);
