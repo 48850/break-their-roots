@@ -180,8 +180,8 @@ textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:1
     <div class="bgroup">
       <h4>Live tune <span>what you hear while you sing; never recorded</span></h4>
       <div class="brow">
-        <label>Amount <input type="range" id="bLAmt" min="0" max="100" value="100"><output id="oLAmt">100%</output></label>
-        <label>Speed <input type="range" id="bLSpd" min="0" max="100" value="0"><output id="oLSpd">Robot</output></label>
+        <label>Amount <input type="range" id="bLAmt" min="0" max="100" value="70"><output id="oLAmt">70%</output></label>
+        <label>Speed <input type="range" id="bLSpd" min="0" max="100" value="45"><output id="oLSpd">Natural</output></label>
         <label title="Lines each live correction up with the voice it was measured on. Adds about 22 ms of delay to what you hear. Untick it if the delay throws your timing."><input type="checkbox" id="bTight" checked> Tight</label>
         <label>Your voice <input type="range" id="bVox" min="0" max="150" value="100"></label>
       </div>
@@ -189,8 +189,8 @@ textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:1
     <div class="bgroup">
       <h4>Post tune and polish <span>what happens to your recording afterwards</span></h4>
       <div class="brow">
-        <label>Tune amount <input type="range" id="bPAmt" min="0" max="100" value="100"><output id="oPAmt">100%</output></label>
-        <label>Tune speed <input type="range" id="bPSpd" min="0" max="100" value="15"><output id="oPSpd">Fast</output></label>
+        <label>Tune amount <input type="range" id="bPAmt" min="0" max="100" value="70"><output id="oPAmt">70%</output></label>
+        <label>Tune speed <input type="range" id="bPSpd" min="0" max="100" value="45"><output id="oPSpd">Natural</output></label>
         <label title="Clean-up, compression, presence and air.">Polish <input type="range" id="bPol" min="0" max="100" value="70"><output id="oPol">70%</output></label>
         <label title="Reverb and delay.">Space <input type="range" id="bSpace" min="0" max="100" value="35"><output id="oSpace">35%</output></label>
         <label title="Two quiet copies of your vocal, left and right, for a wide double-tracked sound."><input type="checkbox" id="bDbl" checked> Double-track</label>
@@ -891,6 +891,11 @@ bE('bRecAll').onclick=()=>bRec({whole:true});
 bE('bInDev').onchange=()=>{B.dev.in=bE('bInDev').value;bStore('lyricroomDev',B.dev);if(B.live){bLiveStop();bLive()}};
 bE('bOutDev').onchange=()=>{B.dev.out=bE('bOutDev').value;bStore('lyricroomDev',B.dev);bSink()};
 bDevices();
+const BSET=['bLAmt','bLSpd','bTight','bPAmt','bPSpd','bPol','bSpace','bDbl','bBed','bGuide','bVox'];
+try{const v=JSON.parse(localStorage.getItem('lyricroomBooth')||'{}');for(const k of BSET)if(k in v){const el=bE(k);if(el.type==='checkbox')el.checked=!!v[k];else el.value=v[k]}}catch(e){}
+bE('oLAmt').textContent=bE('bLAmt').value+'%';bE('oLSpd').textContent=bSpdName(+bE('bLSpd').value);bE('oPAmt').textContent=bE('bPAmt').value+'%';bE('oPSpd').textContent=bSpdName(+bE('bPSpd').value);
+bE('oPol').textContent=bE('bPol').value+'%';bE('oSpace').textContent=bE('bSpace').value+'%';
+for(const k of BSET)bE(k).addEventListener(bE(k).type==='checkbox'?'change':'input',()=>{const o={};for(const q of BSET){const el=bE(q);o[q]=el.type==='checkbox'?el.checked:+el.value}bStore('lyricroomBooth',o)});
 bE('bLive').onclick=bLive;
 bE('bPlay').onclick=bPlay;
 bE('bFrom').onchange=()=>{bButtons();bPartsRender()};
