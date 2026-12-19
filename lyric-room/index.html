@@ -152,6 +152,7 @@ textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:1
     </div>
     <div class="brow">
       <button class="btn rec" id="bRec">Record</button>
+      <button class="btn" id="bRecAll">Record whole song</button>
       <label>part <select id="bFrom" aria-label="Part to record"></select></label>
       <label title="On: records one part and stops by itself when you go quiet. Off: records from the chosen part until you press Stop."><input type="checkbox" id="bPart" checked> Part by part</label>
       <label title="Off: Record is silent and you sing on your own; each part is lined up with the song afterwards. On: the song plays under you with a 4-second count-in."><input type="checkbox" id="bWithSong"> Play the song while I record</label>
@@ -391,6 +392,7 @@ function bKey(){const k=B.keys[SONGS[cur].id];if(k)return k;const d=SONGKEY[SONG
 function bScale(){const k=bKey(),sc=k.sc==='guide'?'chr':k.sc;return SCALES[sc].map(i=>(i+k.root)%12)}
 function bKeyName(){const k=bKey();return k.sc==='chr'?'the nearest note':k.sc==='guide'?'the guide melody':ROOTS[k.root]+' '+SCNAME[k.sc]}
 function bSecs(s){const a=s.secs.filter(x=>x.sung&&x.lines&&x.lines.length);return a.length?a:s.secs.filter(x=>x.e-x.t>3)}
+function bVox(s){return s.vox||(typeof VOXF!=='undefined'&&s.id!=='s1'&&VOXF[s.id])||null}
 function bLen(s){return s.secs[s.secs.length-1].e}
 function bBpm(s){const m=/(\d+)\s*BPM/.exec(s.sub||'');return m?+m[1]:100}
 function bNud(){return (+B.nudge[SONGS[cur].id]||0)/1000}
@@ -410,8 +412,8 @@ async function bLoad(url){
 function bMono(b){const n=b.length,ch=b.numberOfChannels,x=new Float32Array(n);for(let c=0;c<ch;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)x[i]+=d[i]/ch}return x}
 function bResample(x,from,to){if(from===to)return x;const n=Math.floor(x.length*to/from),y=new Float32Array(n),r=from/to;for(let i=0;i<n;i++){const p=i*r,j=Math.floor(p),f=p-j;y[i]=(x[j]||0)+((x[j+1]||0)-(x[j]||0))*f}return y}
 async function bGuide(s,quiet){
-  if(!s.vox)return null;if(B.gk===s.id&&B.gtr)return B.gtr;
-  if(!quiet)bSay('Reading the guide melody…');const b=await bLoad(s.vox),x=bMono(b);
+  if(!bVox(s))return null;if(B.gk===s.id&&B.gtr)return B.gtr;
+  if(!quiet)bSay('Reading the guide melody…');const b=await bLoad(bVox(s)),x=bMono(b);
   const r=await bCall({type:'guide',key:s.id,x,sr:b.sampleRate},[x.buffer]);B.gk=s.id;B.gtr=r;return r}
 const bTau=v=>0.002+Math.pow(v/100,2)*0.25;
 const bSpdName=v=>v<12?'Robot':v<40?'Fast':v<75?'Natural':'Gentle';
@@ -443,11 +445,12 @@ function bButtons(){
   const s=SONGS[cur],C=B.comp&&B.comp.sid===s.id?B.comp:null,ok=!!s.bed;
   const rb=bE('bRec');rb.disabled=!ok&&!B.rec;
   if(!B.rec){const x=s.secs.find(q=>q.id===bE('bFrom').value);rb.textContent=bE('bPart').checked&&x?'Record '+x.name:'Record'}
+  const ra=bE('bRecAll');ra.disabled=!ok&&!B.rec;ra.textContent=B.rec?'Stop':'Record whole song';
   bE('bPlay').disabled=!C||!ok;bE('bPlay').textContent=B.playing?'Stop':'Play my vocal';
   for(const b of document.querySelectorAll('.bview .btn'))b.setAttribute('aria-pressed',b.dataset.view===B.view);
   bE('bSaveV').disabled=!C||(B.view==='pol'&&!C.pol);bE('bSaveM').disabled=bE('bSaveV').disabled||!ok;
-  const U=bUse(s.id),w=U['*']&&(B.meta[s.id]||[]).find(m=>m.id===U['*']);bE('bAuto').disabled=!(w&&w.file&&s.vox);
-  bE('bScale').options[6].disabled=!s.vox;bE('bGuide').disabled=!s.vox;
+  const U=bUse(s.id),w=U['*']&&(B.meta[s.id]||[]).find(m=>m.id===U['*']);bE('bAuto').disabled=!(w&&w.file&&bVox(s));
+  bE('bScale').options[6].disabled=!bVox(s);bE('bGuide').disabled=!bVox(s);
   const lv=bE('bLive');lv.textContent=B.live?'Live tune on':'Live tune';lv.classList.toggle('on',!!B.live);lv.classList.toggle('live',!!B.live);lv.setAttribute('aria-pressed',!!B.live)}
 
 /* ---------- takes kept on this device: every recording is stored the moment it stops ---------- */
@@ -529,7 +532,7 @@ async function bTunePart(p,s){
   const hk=bPostKey();if(p.tkey===hk&&p.tuned)return;
   const has=p.tr?(await bCall({type:'has',tkey:'p'+p.id})).has:false;
   if(!has){p.tr=await bCall({type:'take',tkey:'p'+p.id,x:p.x.slice(),sr:p.sr})}
-  const k=bKey(),follow=k.sc==='guide'&&!!s.vox,g=follow?await bGuide(s,true).catch(()=>null):null;
+  const k=bKey(),follow=k.sc==='guide'&&!!bVox(s),g=follow?await bGuide(s,true).catch(()=>null):null;
   const r=await bCall({type:'tune',tkey:'p'+p.id,key:g?s.id:null,start:p.start+bNud(),mode:follow&&g?'guide':'key',scale:bScale(),amount:bE('bPAmt').value/100,tau:bTau(+bE('bPSpd').value)});
   p.tuned=r.y;p.tm=r.tm;p.tkey=hk}
 function bEntry(p,x,nd){ // where this take's singing actually comes in, near the start of its part (catches pickups)
@@ -646,7 +649,7 @@ async function bPlay(){
   const s=SONGS[cur],C=B.comp;if(!C||C.sid!==s.id||!s.bed)return;
   const c=await bAc();audio.pause();$('#play').textContent='Play';
   bSay('Loading the backing…');
-  const bed=await bLoad(s.bed),gd=s.vox?await bLoad(s.vox).catch(()=>null):null;
+  const bed=await bLoad(s.bed),gd=bVox(s)?await bLoad(bVox(s)).catch(()=>null):null;
   const len=bed.duration;if(B.pos>=len-0.5)B.pos=C.segs.length?Math.max(0,C.segs[0].a-1):0;
   const T0=B.pos,t0=c.currentTime+0.08,nodes=[],gains={};
   const add=(buf,g,name)=>{const src=c.createBufferSource();src.buffer=buf;const gn=c.createGain();gn.gain.value=g;src.connect(gn).connect(c.destination);src.start(t0,Math.max(0,T0));nodes.push(src);gains[name]=gn};
@@ -660,18 +663,18 @@ async function bPlay(){
 function bGain(name,v){for(const p of[B.playing,B.rec])if(p&&p.gains&&p.gains[name])p.gains[name].gain.value=v;if(name==='vox'&&B.live)B.live.gain.gain.value=v}
 
 /* ---------- recording: one part at a time (count-in, auto stop) or from a part to the end ---------- */
-async function bRec(){
+async function bRec(o){
   if(B.rec){bRecStop();return}
   const s=SONGS[cur];if(!s.bed)return;
-  const x=s.secs.find(q=>q.id===bE('bFrom').value)||bSecs(s)[0],part=bE('bPart').checked;
-  if(!bE('bWithSong').checked)return bRecFree(s,x,part);
+  const whole=!!(o&&o.whole),x=whole?bSecs(s)[0]:(s.secs.find(q=>q.id===bE('bFrom').value)||bSecs(s)[0]),part=whole?false:bE('bPart').checked;
+  if(!bE('bWithSong').checked)return bRecFree(s,x,part,whole);
   const ready=bAc();bE('bMic').hidden=true;
   let stream;try{stream=await bMic()}catch(e){bNoMic();return}
   try{
     bStop();await ready;const c=await bMod('booth-rec.js');audio.pause();$('#play').textContent='Play';
     bSay('Loading the backing…');
-    const bed=await bLoad(s.bed),gd=s.vox?await bLoad(s.vox).catch(()=>null):null;
-    const T0=Math.max(0,x.t-4),stopAt=part?Math.min(bed.duration,x.e+0.6):bed.duration;
+    const bed=await bLoad(s.bed),gd=bVox(s)?await bLoad(bVox(s)).catch(()=>null):null;
+    const T0=whole?0:Math.max(0,x.t-4),stopAt=part?Math.min(bed.duration,x.e+0.6):bed.duration;
     const src=c.createMediaStreamSource(stream),node=new AudioWorkletNode(c,'booth-rec',{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:'explicit'});
     const sink=c.createGain();sink.gain.value=0;src.connect(node).connect(sink).connect(c.destination);
     const chunks=[],meter=bE('bMeter').firstChild;let peak=0;
@@ -681,7 +684,7 @@ async function bRec(){
     add(bed,bE('bBed').value/100,'bed');if(gd)add(gd,bE('bGuide').value/100,'guide');
     const tr=stream.getAudioTracks()[0],st=tr&&tr.getSettings?tr.getSettings():{};
     const lat=(c.outputLatency||0)+(c.baseLatency||0)+(typeof st.latency==='number'?st.latency:0.01);
-    B.rec={sid:s.id,sec:part?x.id:'*',name:part?x.name:'Whole take from '+x.name,stream,src,node,sink,chunks,t0,T0,nodes,gains,lat,len:stopAt,from:x.t,raf:0};
+    B.rec={sid:s.id,sec:part?x.id:'*',name:part?x.name:whole?'Whole song':'Whole take from '+x.name,stream,src,node,sink,chunks,t0,T0,nodes,gains,lat,len:stopAt,from:x.t,raf:0};
     bE('bRec').textContent='Stop';bE('bRec').classList.add('live');bE('bMeter').hidden=false;bButtons();
     bGuide(s,true).catch(()=>{});
     const tick=()=>{const r=B.rec;if(!r)return;const now=r.T0+(c.currentTime-r.t0);B.pos=Math.max(0,now);
@@ -701,7 +704,7 @@ function bRecStop(quiet){
   for(const q of r.chunks){x.set(q.d,o);o+=q.d.length}
   const sid=r.sid,s=SONGS.find(q=>q.id===sid);
   if(r.free){bE('bRec').textContent='Record';bButtons();bSay('Lining '+r.name+' up with the song\u2026');
-    bPlace(s,x,sr,r).then(({start,how})=>bKeepTake(r,s,x,sr,start,'Lined up with the song by '+how+'. ')).catch(e=>bSay('Could not place that take: '+e.message));return}
+    (r.whole?bSplitWhole(s,x,sr,r):bPlace(s,x,sr,r).then(({start,how})=>bKeepTake(r,s,x,sr,start,'Lined up with the song by '+how+'. '))).catch(e=>bSay('Could not place that take: '+e.message));return}
   const start=r.T0+(F0/sr-r.t0)-r.lat;
   let pk=0;for(let i=0;i<n;i++){const v=Math.abs(x[i]);if(v>pk)pk=v}
   const pre=Math.max(0,Math.round((r.from-0.4-start)*sr));let e=0;for(let i=Math.round(0.3*sr);i<pre;i++)e+=x[i]*x[i];
@@ -734,7 +737,7 @@ function bKeepTake(r,s,x,sr,start,how){
     if(SONGS[cur].id===sid){bButtons();await bPartsRender();bBuild()}})
   .catch(e=>{bMsg('Couldn\u2019t keep this take on the device ('+(e&&e.message||'storage blocked')+').');bButtons()})}
 /* singing on your own: no song plays; a short countdown, then it records until you go quiet (or press Stop) */
-async function bRecFree(s,x,part){
+async function bRecFree(s,x,part,whole){
   const ready=bAc();bE('bMic').hidden=true;
   let stream;try{stream=await bMic()}catch(e){bNoMic();return}
   try{
@@ -744,7 +747,7 @@ async function bRecFree(s,x,part){
     const chunks=[],meter=bE('bMeter').firstChild,lv=[];let peak=0,env=0;
     node.port.onmessage=e=>{chunks.push(e.data);const d=e.data.d;let q=0;for(let i=0;i<d.length;i++){const v=Math.abs(d[i]);if(v>peak)peak=v;q+=d[i]*d[i]}env=env*0.9+Math.sqrt(q/d.length)*0.1;lv.push(env)};
     const t0=c.currentTime,cnt=3,cap=part?Math.max(12,(x.e-x.t)*2+8):1200;
-    B.rec={free:true,from:x.t,sid:s.id,sec:part?x.id:'*',name:part?x.name:'Whole take from '+x.name,secT:x.t,secE:x.e,stream,src,node,sink,chunks,t0,nodes:[],gains:{},raf:0,sung:false,quiet:0,noise:0};
+    B.rec={free:true,whole,from:x.t,sid:s.id,sec:part?x.id:'*',name:part?x.name:whole?'Whole song':'Whole take from '+x.name,secT:x.t,secE:x.e,stream,src,node,sink,chunks,t0,nodes:[],gains:{},raf:0,sung:false,quiet:0,noise:0};
     bE('bRec').textContent='Stop';bE('bRec').classList.add('live');bE('bMeter').hidden=false;bButtons();
     const tick=()=>{const r=B.rec;if(!r)return;const el=c.currentTime-r.t0,cur2=lv.length?lv[lv.length-1]:0;
       if(el<cnt){if(el>0.4&&lv.length){const a=lv.slice(-Math.min(lv.length,200)).sort((p,q)=>p-q);r.noise=a[Math.floor(a.length/2)]}
@@ -763,12 +766,33 @@ async function bPlace(s,x,sr,r){ // line a take you sang on your own up with the
   const srt=R.slice().sort((p,q)=>p-q),thr=Math.max(srt[Math.floor(srt.length*0.95)]*0.25,srt[Math.floor(srt.length*0.2)]*4);
   let on=R.findIndex(v=>v>thr);if(on<0)on=0;const tOn=on*0.01;
   let target=r.secT,G=null;
-  if(s.vox){G=await bGuide(s,true).catch(()=>null);if(G){for(let i=0;i<G.midi.length;i++){const t=G.t0+i*G.hop;if(t<r.secT-1)continue;if(t>r.secE)break;if(G.midi[i]===G.midi[i]){target=t;break}}}}
+  if(bVox(s)){G=await bGuide(s,true).catch(()=>null);if(G){for(let i=0;i<G.midi.length;i++){const t=G.t0+i*G.hop;if(t<r.secT-1)continue;if(t>r.secE)break;if(G.midi[i]===G.midi[i]){target=t;break}}}}
   let start=target-tOn,how='where you came in';
   if(G){try{await bCall({type:'take',tkey:'tmp',x:x.slice(),sr});
     const q=await bCall({type:'sync',tkey:'tmp',key:s.id,lo:start-(r.sec==='*'?6:2.5),hi:start+(r.sec==='*'?6:2.5)});
     if(q.score>=0.25){start=q.start;how='the guide melody'}}catch(e){}}
   return {start,how}}
+/* a whole song sung on your own drifts, so it's cut into the song's parts and each part is lined up on its own */
+async function bSplitWhole(s,x,sr,r){
+  const secs=bSecs(s),G=bVox(s)?await bGuide(s,true).catch(()=>null):null;
+  const p0=await bPlace(s,x,sr,{...r,sec:'*',secT:secs[0].t,secE:secs[0].e});
+  if(!G)return bKeepTake(r,s,x,sr,p0.start,'Lined up with the song by '+p0.how+'. ');
+  const U=bUse(s.id),dur=x.length/sr,h=Math.round(sr*0.01),R=[];
+  for(let i=0;i+h<=x.length;i+=h){let e=0;for(let j=i;j<i+h;j++)e+=x[j]*x[j];R.push(Math.sqrt(e/h))}
+  const srt=R.slice().sort((a,b)=>a-b),thr=Math.max(srt[Math.floor(srt.length*0.95)]*0.2,srt[Math.floor(srt.length*0.2)]*4);
+  let c=0,kept=0,byGuide=0;
+  for(const q of secs){
+    const a=Math.max(0,q.t-p0.start-c-2.5),b=Math.min(dur,q.e-p0.start-c+2.5);if(b-a<1.5)continue;
+    let loud=0;for(let i=Math.floor(a*100);i<Math.min(R.length,b*100);i++)if(R[i]>thr)loud++;if(loud<30)continue;
+    const seg=x.slice(Math.round(a*sr),Math.round(b*sr)),exp=a+p0.start+c;let st=exp;
+    try{await bCall({type:'take',tkey:'tmp',x:seg.slice(),sr});const g=await bCall({type:'sync',tkey:'tmp',key:s.id,lo:exp-2,hi:exp+2});
+      if(g.score>=0.25){st=g.start;c=st-a-p0.start;byGuide++}}catch(e){}
+    const id=await tkKeep({sid:s.id,sec:q.id,sr,start:st,free:true,fromWhole:true},seg);U[q.id]=id;kept++;
+    bSay('Splitting your whole-song take into parts: '+q.name+' done.')}
+  U['*']=0;bStore('lyricroomUse',B.use);
+  B.after=kept?`Whole song recorded and split into ${kept} parts, ${byGuide} of them lined up by the guide melody. Redo any part on its own.`:'I couldn\u2019t hear any singing in that take.';
+  bMsg('Takes kept on this device.');
+  if(SONGS[cur].id===s.id){bButtons();await bPartsRender();bBuild()}}
 async function bNoMic(){const el=bE('bMic');el.hidden=false;
   el.textContent='The microphone is blocked. Allow it for this site (tap the lock or settings icon next to the address bar), then reload the page.'}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&B.rec)bRecStop()});
@@ -859,10 +883,11 @@ function bSong(){
   if(B.live){bLiveParams();bGuide(s,true).then(()=>bDraw()).catch(()=>{})}
   bSay(B.live?'Live tune on, in '+bKeyName()+'.':bE('bWithSong').checked?'Headphones on. Pick a part and press Record: 4-second count-in with the song, then it records that part and stops by itself.':'Pick a part and press Record: 3, 2, 1, then sing it on your own. It stops by itself when you go quiet and lines the take up with the song.');
   bButtons();bDraw();bPartsRender().then(()=>bBuild());
-  if(s.vox)bGuide(s,true).then(()=>bDraw()).catch(()=>{})}
+  if(bVox(s))bGuide(s,true).then(()=>bDraw()).catch(()=>{})}
 
 /* ---------- wiring ---------- */
 bE('bRec').onclick=()=>bRec();
+bE('bRecAll').onclick=()=>bRec({whole:true});
 bE('bInDev').onchange=()=>{B.dev.in=bE('bInDev').value;bStore('lyricroomDev',B.dev);if(B.live){bLiveStop();bLive()}};
 bE('bOutDev').onchange=()=>{B.dev.out=bE('bOutDev').value;bStore('lyricroomDev',B.dev);bSink()};
 bDevices();
@@ -879,9 +904,9 @@ bE('bFile').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.targe
   const s=SONGS[cur];
   try{bStop();bSay('Opening '+f.name+'…');const c=await bAc();const b=await c.decodeAudioData(await f.arrayBuffer());const x=bMono(b);
     const id=await tkKeep({sid:s.id,sec:'*',sr:b.sampleRate,start:0,file:f.name},x);const U=bUse(s.id);U['*']=id;bStore('lyricroomUse',B.use);
-    B.after=f.name+' added as a whole take.'+(s.vox?' If it\u2019s out of time, press Auto-sync file take.':'');await bPartsRender();bBuild()}
+    B.after=f.name+' added as a whole take.'+(bVox(s)?' If it\u2019s out of time, press Auto-sync file take.':'');await bPartsRender();bBuild()}
   catch(err){bSay('Could not open that file. Try a WAV or MP3.')}};
-bE('bAuto').onclick=async()=>{const s=SONGS[cur],U=bUse(s.id),p=U['*']&&B.parts[U['*']];if(!p||!s.vox)return;
+bE('bAuto').onclick=async()=>{const s=SONGS[cur],U=bUse(s.id),p=U['*']&&B.parts[U['*']];if(!p||!bVox(s))return;
   try{await bGuide(s);bSay('Finding where your take sits…');
     if(!p.tr||!(await bCall({type:'has',tkey:'p'+p.id})).has)p.tr=await bCall({type:'take',tkey:'p'+p.id,x:p.x.slice(),sr:p.sr});
     const r=await bCall({type:'sync',tkey:'p'+p.id,key:s.id});
