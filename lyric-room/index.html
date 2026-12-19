@@ -396,7 +396,7 @@ let bctx=null;
 const SCALES={maj:[0,2,4,5,7,9,11],min:[0,2,3,5,7,8,10],dor:[0,2,3,5,7,9,10],phr:[0,1,3,5,7,8,10],mix:[0,2,4,5,7,9,10],chr:[0,1,2,3,4,5,6,7,8,9,10,11]};
 const SCNAME={maj:'major',min:'minor',dor:'Dorian',phr:'Phrygian',mix:'Mixolydian'};
 const ROOTS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
-const SONGKEY={but:[3,'min'],sys:[4,'phr'],psy:[4,'phr'],int:[4,'min'],bal:[6,'min'],orc:[0,'maj'],mel:[0,'maj'],s1:[4,'phr'],lc:[0,'chr']};
+const SONGKEY={but:[3,'chr'],sys:[4,'phr'],psy:[4,'phr'],int:[4,'min'],bal:[6,'min'],orc:[0,'maj'],mel:[0,'maj'],s1:[4,'phr'],lc:[0,'chr']};
 try{B.use=JSON.parse(localStorage.getItem('lyricroomUse')||'{}')||{}}catch(e){B.use={}}
 try{B.nudge=JSON.parse(localStorage.getItem('lyricroomNudge')||'{}')||{}}catch(e){B.nudge={}}
 function bStore(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
