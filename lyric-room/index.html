@@ -147,6 +147,10 @@ textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:1
   <summary><h3>Vocal booth</h3><span class="bstate" id="bState">Headphones on. Record part by part, or turn on live tune to hear yourself tuned.</span></summary>
   <div class="bbody">
     <div class="brow">
+      <label>Mic <select id="bInDev" aria-label="Microphone"><option value="">Default mic</option></select></label>
+      <label>Listen on <select id="bOutDev" aria-label="Headphones output"><option value="">Default output</option></select></label>
+    </div>
+    <div class="brow">
       <button class="btn rec" id="bRec">Record</button>
       <label>part <select id="bFrom" aria-label="Part to record"></select></label>
       <label title="On: records one part, with a 4-second count-in, and stops by itself at the end of the part. Off: records from the chosen part until you stop."><input type="checkbox" id="bPart" checked> Part by part</label>
@@ -396,7 +400,7 @@ function bWorker(){
     B.wk.onerror=()=>{for(const k in B.wait){B.wait[k].rej(new Error('worker failed'));delete B.wait[k]}}}
   return B.wk}
 function bCall(msg,tr){return new Promise((res,rej)=>{const id=++B.job;B.wait[id]={res,rej};bWorker().postMessage({...msg,id},tr||[])})}
-async function bAc(){if(!bctx)bctx=new (window.AudioContext||window.webkitAudioContext)();if(bctx.state==='suspended')await bctx.resume();return bctx}
+async function bAc(){if(!bctx){bctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});if(B.dev.out)await bSink()}if(bctx.state==='suspended')await bctx.resume();return bctx}
 async function bMod(name){const c=await bAc();if(!B.mods[name]){await c.audioWorklet.addModule(name);B.mods[name]=true}return c}
 async function bLoad(url){
   if(B.buf[url])return B.buf[url];
@@ -412,7 +416,23 @@ const bTau=v=>0.002+Math.pow(v/100,2)*0.25;
 const bSpdName=v=>v<12?'Robot':v<40?'Fast':v<75?'Natural':'Gentle';
 async function bMic(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('no microphone here');
-  return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+  const id=B.dev.in,a={echoCancellation:false,noiseSuppression:false,autoGainControl:false};if(id)a.deviceId={exact:id};
+  let st;try{st=await navigator.mediaDevices.getUserMedia({audio:a})}catch(e){if(!id)throw e;delete a.deviceId;st=await navigator.mediaDevices.getUserMedia({audio:a})}
+  const t=st.getAudioTracks()[0];B.micName=t?t.label:'';bDevices();return st}
+/* which mic and which output: prefers an audio interface (Volt, Scarlett, etc.) over the laptop's own */
+B.dev={in:'',out:''};try{B.dev=Object.assign(B.dev,JSON.parse(localStorage.getItem('lyricroomDev')||'{}'))}catch(e){}
+const bIface=/volt|universal audio|scarlett|focusrite|motu|audient|presonus|steinberg|behringer|ssl|arturia|minifuse|evo|id4|id14/i;
+async function bDevices(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices)return;
+  let ds=[];try{ds=await navigator.mediaDevices.enumerateDevices()}catch(e){return}
+  const fill=(sel,kind,key,deflab)=>{const l=ds.filter(d=>d.kind===kind&&d.deviceId&&d.deviceId!=='default'&&d.deviceId!=='communications');
+    if(!B.dev[key]){const f=l.find(d=>bIface.test(d.label));if(f){B.dev[key]=f.deviceId;bStore('lyricroomDev',B.dev);if(key==='out')bSink()}}
+    sel.innerHTML='<option value="">'+deflab+'</option>'+l.map((d,i)=>`<option value="${esc(d.deviceId)}">${esc(d.label||(kind==='audioinput'?'Mic ':'Output ')+(i+1))}</option>`).join('');
+    sel.value=l.some(d=>d.deviceId===B.dev[key])?B.dev[key]:''};
+  fill(bE('bInDev'),'audioinput','in','Default mic');fill(bE('bOutDev'),'audiooutput','out','Default output');
+  bE('bOutDev').disabled=!(window.AudioContext&&AudioContext.prototype.setSinkId)}
+async function bSink(){if(bctx&&bctx.setSinkId){try{await bctx.setSinkId(B.dev.out||'')}catch(e){bMsg('Could not switch the output: '+e.message)}}}
+if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',()=>bDevices());
 function bFromOpts(keep){
   const s=SONGS[cur],sel=bE('bFrom'),old=keep?sel.value:null;
   sel.innerHTML=bSecs(s).map(x=>`<option value="${esc(x.id)}">${esc(x.name)} (${fmt(x.t)})</option>`).join('');
@@ -574,7 +594,9 @@ async function bBuild(){
     let i=0;for(const m of ms){i++;if(!B.parts[m.id]){bSay(`Loading take ${i} of ${ms.length}…`);await bLoadPart(m);if(n!==B.busy)return}}
     i=0;for(const m of ms){i++;const p=B.parts[m.id];if(p.tkey!==bPostKey()){bSay(`Tuning part ${i} of ${ms.length} to ${bKeyName()}…`);await bTunePart(p,s);if(n!==B.busy)return}}
     if(!ms.length){B.comp=null;B.vbuf=null}else{bComp(s);bSay('Polishing your vocal…');await bPolish();if(n!==B.busy)return}
-    let moved=0,cnt=0;for(const m of ms){const p=B.parts[m.id];if(p&&p.tr&&p.tm)for(let k=0;k<p.tm.length;k++){const v=p.tr.midi[k],t=p.tm[k];if(v===v&&t===t){moved+=Math.abs(t-v);cnt++}}}
+    let moved=0,cnt=0,loud=0,heard=0;for(const m of ms){const p=B.parts[m.id];if(p&&p.tr&&p.tm)for(let k=0;k<p.tm.length;k++){const v=p.tr.midi[k],t=p.tm[k];if(v===v&&t===t){moved+=Math.abs(t-v);cnt++}
+      const ri=Math.round((p.tr.t0+k*p.tr.hop)/0.01);if(p.rms[ri]>p.lvl*0.3){loud++;if(v===v)heard++}}}
+    if(loud>50&&heard/loud<0.6)B.after=(B.after?B.after+' ':'')+'I could only hear a clear pitch in '+Math.round(heard/loud*100)+'% of your singing, so the tuning can\u2019t grip the rest. That usually means the wrong mic, a lot of room sound, or the backing leaking in.';
     const C2=B.comp,done=bSecs(s).filter(x=>U[x.id]||(C2&&C2.segs.some(g=>g.a<=(x.t+x.e)/2&&g.b>=(x.t+x.e)/2))).length;
     if(ms.length&&B.comp&&!B.comp.segs.length){bSay((B.after?B.after+' ':'')+'None of your takes in use lands on a sung part yet. For a file take, press Auto-sync file take or set Sync.');B.after='';bButtons();bDraw();return}
     bSay((B.after?B.after+' ':'')+(ms.length?`Your vocal is ready: ${done} of ${bSecs(s).length} parts, tuned to ${bKeyName()} (your notes moved ${cnt?Math.round(moved/cnt*100):0} cents on average). Press Play my vocal.`:'No takes in use. Pick one in the list below.'));B.after='';
@@ -676,6 +698,15 @@ function bRecStop(quiet){
   const sr=bctx.sampleRate,F0=r.chunks[0].f,n=r.chunks.reduce((a,q)=>a+q.d.length,0),x=new Float32Array(n);let o=0;
   for(const q of r.chunks){x.set(q.d,o);o+=q.d.length}
   const start=r.T0+(F0/sr-r.t0)-r.lat,sid=r.sid,s=SONGS.find(q=>q.id===sid);
+  let pk=0;for(let i=0;i<n;i++){const v=Math.abs(x[i]);if(v>pk)pk=v}
+  const pre=Math.max(0,Math.round((r.from-0.4-start)*sr));let e=0;for(let i=Math.round(0.3*sr);i<pre;i++)e+=x[i]*x[i];
+  const preDb=pre>0.5*sr?10*Math.log10(e/Math.max(1,pre-0.3*sr)+1e-12):-99,pkDb=20*Math.log10(pk+1e-9);
+  const chk=['Mic: '+(B.micName||'default')+'.'];
+  if(pkDb<-24)chk.push('Your take is very quiet (peak '+Math.round(pkDb)+' dB). Turn up the gain on your interface until it peaks around −12 dB.');
+  else if(pkDb>-1)chk.push('Your take clipped (it hit the top). Turn the interface gain down a little.');
+  if(preDb>-48)chk.push('There was sound in the mic before you came in ('+Math.round(preDb)+' dB): probably the backing leaking from your headphones or speakers, or a noisy room. Turn the backing down or press the headphones closer.');
+  if(chk.length===1)chk.push('Level and noise look good.');
+  B.check=chk.join(' ');
   tkKeep({sid,sec:r.sec,sr,start},x).then(async id=>{
     const U=bUse(sid);U[r.sec]=id;
     if(r.sec==='*')for(const q of bSecs(s))if(q.t>=r.from-0.1&&U[q.id])U[q.id]=0; // a whole take takes over every part it covers
@@ -684,7 +715,7 @@ function bRecStop(quiet){
     let msg=r.name+' recorded (take '+l+').';
     if(SONGS[cur].id===sid&&r.sec!=='*'){const secs=bSecs(s),k=secs.findIndex(q=>q.id===r.sec);
       if(k+1<secs.length){bE('bFrom').value=secs[k+1].id;msg+=' Next up: '+secs[k+1].name+'. Press Record when you\u2019re ready.'}else msg+=' That was the last part.'}
-    B.after=msg;bMsg('Take kept on this device.');
+    B.after=msg;bMsg(B.check||'Take kept on this device.');
     if(SONGS[cur].id===sid){bButtons();await bPartsRender();bBuild()}})
   .catch(e=>{bMsg('Couldn\u2019t keep this take on the device ('+(e&&e.message||'storage blocked')+').');bButtons()});
   bButtons();bSay('Saving '+r.name+'…')}
@@ -782,6 +813,9 @@ function bSong(){
 
 /* ---------- wiring ---------- */
 bE('bRec').onclick=()=>bRec();
+bE('bInDev').onchange=()=>{B.dev.in=bE('bInDev').value;bStore('lyricroomDev',B.dev);if(B.live){bLiveStop();bLive()}};
+bE('bOutDev').onchange=()=>{B.dev.out=bE('bOutDev').value;bStore('lyricroomDev',B.dev);bSink()};
+bDevices();
 bE('bLive').onclick=bLive;
 bE('bPlay').onclick=bPlay;
 bE('bFrom').onchange=()=>{bButtons();bPartsRender()};
