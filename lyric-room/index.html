@@ -136,6 +136,7 @@ textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:1
 .bview{display:inline-flex}.bview .btn{border-radius:0;margin:0}.bview .btn:first-child{border-radius:10px 0 0 10px}.bview .btn:last-child{border-radius:0 10px 10px 0}.bview .btn+.btn{border-left-width:0}
 .bview .btn[aria-pressed=true]{background:light-dark(#10201a,#fff);color:light-dark(#fff,#10201a);border-color:transparent}
 .bgroup{border-top:1px solid var(--line);padding-top:10px}.bgroup h4{margin:0 0 2px;font-size:16px;font-weight:800}.bgroup h4 span{font-weight:400;color:var(--mute);font-size:14px;margin-left:8px}
+.ball>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}.ball .prow b{min-width:12em}
 .bparts{display:grid;gap:0;border-top:1px solid var(--line)}.bparts:empty{display:none}
 .bparts>p{margin:8px 0 4px;color:var(--mute)}
 .prow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line)}
@@ -154,7 +155,7 @@ textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:1
       <button class="btn rec" id="bRec">Record</button>
       <button class="btn" id="bRecAll">Record whole song</button>
       <label>part <select id="bFrom" aria-label="Part to record"></select></label>
-      <label title="On: records one part and stops by itself when you go quiet. Off: records from the chosen part until you press Stop."><input type="checkbox" id="bPart" checked> Part by part</label>
+      <label title="On: records one part; press Stop when you're done (it also stops after 8 seconds of quiet). Off: records from the chosen part until you press Stop."><input type="checkbox" id="bPart" checked> Part by part</label>
       <label title="Off: Record is silent and you sing on your own; each part is lined up with the song afterwards. On: the song plays under you with a 4-second count-in."><input type="checkbox" id="bWithSong"> Play the song while I record</label>
       <button class="btn" id="bLive" aria-pressed="false">Live tune</button>
       <span class="meter" id="bMeter" hidden><b></b></span>
@@ -170,6 +171,7 @@ textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:1
       <span class="time" id="bComp"></span>
     </div>
     <div class="bparts" id="bParts"></div>
+    <details class="ball" id="bAll"><summary>Every take on this song</summary><div id="bAllList"></div></details>
     <div class="bgroup">
       <h4>Key</h4>
       <div class="brow">
@@ -491,7 +493,7 @@ async function bPartsRender(){
   if(a===null){el.innerHTML='<p>Takes can\u2019t be kept in this browser, so save your vocal before you leave the page.</p>';return}
   bEnsureUse(sid,a);const U=bUse(sid),secs=bSecs(s),next=bE('bFrom').value;el.textContent='';
   const done=secs.filter(x=>U[x.id]).length,hasW=a.some(m=>(m.sec||'*')==='*');
-  const head=document.createElement('p');head.textContent=a.length?`Your vocal: ${done} of ${secs.length} parts recorded${hasW?', plus whole takes':''}. Every take is kept on this device; pick which one each part uses.`:(bE('bWithSong').checked?`Pick a part and press Record. It counts you in for 4 seconds with the song, records that part, and stops by itself.`:`Pick a part and press Record. It counts 3, 2, 1, records you singing that part on your own, and stops when you go quiet.`);el.append(head);
+  const head=document.createElement('p');head.textContent=a.length?`Your vocal: ${done} of ${secs.length} parts recorded${hasW?', plus whole takes':''}. Every take is kept on this device; pick which one each part uses.`:(bE('bWithSong').checked?`Pick a part and press Record. It counts you in for 4 seconds with the song, records that part, and stops by itself.`:`Pick a part and press Record. It counts 3, 2, 1, records you singing that part on your own until you press Stop.`);el.append(head);
   const row=(key,name,x)=>{
     const l=a.filter(m=>(m.sec||'*')===key),r=document.createElement('div');r.className='prow'+(key===next?' next':'');
     const nm=document.createElement('b');nm.textContent=name;r.append(nm);
@@ -513,7 +515,28 @@ async function bPartsRender(){
       r.append(del)}
     el.append(r)};
   for(const x of secs)row(x.id,x.name,x);
-  if(hasW)row('*','Whole takes',null)}
+  if(hasW)row('*','Whole takes',null);
+  bAllRender()}
+async function bAllRender(){
+  const el=bE('bAllList'),s=SONGS[cur],a=B.meta[s.id]||[];bE('bAll').querySelector('summary').textContent='Every take on this song ('+a.length+')';
+  el.textContent='';if(!a.length){el.textContent='No takes on this song yet.';return}
+  const U=bUse(s.id),inUse=new Set(Object.values(U).filter(Boolean)),cnt={};
+  const rows=a.map(m=>{const k=m.sec||'*';cnt[k]=(cnt[k]||0)+1;return {m,n:cnt[k]}}).reverse();
+  for(const {m,n} of rows){const k=m.sec||'*',name=k==='*'?(m.whole?'Whole song':m.file?'File: '+m.file:'Whole take'):bSecName(s,k);
+    const r=document.createElement('div');r.className='prow';
+    const b=document.createElement('b');b.textContent=name+', take '+n;r.append(b);
+    const st=document.createElement('span');st.className='st';st.textContent=fmt(m.dur)+' \u00b7 '+new Date(m.when).toLocaleString([],{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+(inUse.has(m.id)?' \u00b7 in use':'');r.append(st);
+    const pl=document.createElement('button');pl.className='btn';pl.textContent='Listen';pl.onclick=()=>bListen(m,pl);r.append(pl);
+    const sv=document.createElement('button');sv.className='btn';sv.textContent='Save (wav)';sv.onclick=()=>bSaveRaw(m,name,n);r.append(sv);
+    if(!inUse.has(m.id)){const us=document.createElement('button');us.className='btn';us.textContent=k==='*'?'Use as whole take':'Use for '+name;
+      us.onclick=async()=>{U[k]=m.id;if(k==='*')for(const q of bSecs(s))if(U[q.id]&&q.t>=m.start-0.1)U[q.id]=0;bStore('lyricroomUse',B.use);await bPartsRender();bBuild()};r.append(us)}
+    el.append(r)}}
+async function bListen(m,btn){
+  if(B.solo){try{B.solo.src.stop()}catch(e){}const was=B.solo.id;B.solo.btn.textContent='Listen';B.solo=null;if(was===m.id)return}
+  try{bStop();const c=await bAc(),x=await tkGet(m.id),b=c.createBuffer(1,x.length,m.sr);b.copyToChannel(x,0);
+    const src=c.createBufferSource();src.buffer=b;src.connect(c.destination);src.start();btn.textContent='Stop';
+    B.solo={src,id:m.id,btn};src.onended=()=>{if(B.solo&&B.solo.id===m.id){btn.textContent='Listen';B.solo=null}}}
+  catch(e){bMsg('Could not play that take: '+e.message)}}
 async function bSaveRaw(m,name,n){
   try{bMsg('Preparing…');const x=await tkGet(m.id),off=Math.round(m.start*m.sr);let y=x;
     if(off>0){y=new Float32Array(off+x.length);y.set(x,off)}else if(off<0)y=x.subarray(Math.min(x.length,-off));
@@ -735,7 +758,7 @@ function bKeepTake(r,s,x,sr,start,how){
       if(k+1<secs.length){bE('bFrom').value=secs[k+1].id;msg+=' Next up: '+secs[k+1].name+'. Press Record when you\u2019re ready.'}else msg+=' That was the last part.'}
     B.after=msg;bMsg(B.check||'Take kept on this device.');
     if(SONGS[cur].id===sid){bButtons();await bPartsRender();bBuild()}})
-  .catch(e=>{bMsg('Couldn\u2019t keep this take on the device ('+(e&&e.message||'storage blocked')+').');bButtons()})}
+  .catch(e=>{bDownload(tkWav([x],sr),s.title.replace(/[^A-Za-z0-9 ._-]/g,'')+' - '+String(r.name).replace(/[^A-Za-z0-9 ._-]/g,'')+' (backup).wav');bMsg('Couldn\u2019t keep this take in the browser ('+(e&&e.message||'storage blocked')+'), so it was downloaded to your Downloads instead.');bButtons()})}
 /* singing on your own: no song plays; a short countdown, then it records until you go quiet (or press Stop) */
 async function bRecFree(s,x,part,whole){
   const ready=bAc();bE('bMic').hidden=true;
@@ -746,7 +769,7 @@ async function bRecFree(s,x,part,whole){
     const sink=c.createGain();sink.gain.value=0;src.connect(node).connect(sink).connect(c.destination);
     const chunks=[],meter=bE('bMeter').firstChild,lv=[];let peak=0,env=0;
     node.port.onmessage=e=>{chunks.push(e.data);const d=e.data.d;let q=0;for(let i=0;i<d.length;i++){const v=Math.abs(d[i]);if(v>peak)peak=v;q+=d[i]*d[i]}env=env*0.9+Math.sqrt(q/d.length)*0.1;lv.push(env)};
-    const t0=c.currentTime,cnt=3,cap=part?Math.max(12,(x.e-x.t)*2+8):1200;
+    const t0=c.currentTime,cnt=3,cap=part?Math.max(60,(x.e-x.t)*3+20):1800;
     B.rec={free:true,whole,from:x.t,sid:s.id,sec:part?x.id:'*',name:part?x.name:whole?'Whole song':'Whole take from '+x.name,secT:x.t,secE:x.e,stream,src,node,sink,chunks,t0,nodes:[],gains:{},raf:0,sung:false,quiet:0,noise:0};
     bE('bRec').textContent='Stop';bE('bRec').classList.add('live');bE('bMeter').hidden=false;bButtons();
     const tick=()=>{const r=B.rec;if(!r)return;const el=c.currentTime-r.t0,cur2=lv.length?lv[lv.length-1]:0;
@@ -755,8 +778,8 @@ async function bRecFree(s,x,part,whole){
       else{const on=Math.max(0.012,r.noise*6),off=Math.max(0.006,r.noise*3);
         if(cur2>on)r.sung=true;
         if(r.sung&&cur2<off){if(!r.quiet)r.quiet=el}else r.quiet=0;
-        bSay('Recording '+r.name+' \u00b7 '+fmt(el-cnt)+(part?' \u00b7 stops by itself when you go quiet':' \u00b7 press Stop when you\u2019re done'));
-        if((part&&r.sung&&r.quiet&&el-r.quiet>2.5)||el>cap){bRecStop();return}}
+        bSay('Recording '+r.name+' \u00b7 '+fmt(el-cnt)+(part?' \u00b7 press Stop when you\u2019re done (it also stops after 8 seconds of quiet)':' \u00b7 press Stop when you\u2019re done'));
+        if((part&&r.sung&&r.quiet&&el-r.quiet>8)||el>cap){bRecStop();return}}
       meter.style.width=Math.min(100,peak*140)+'%';meter.style.background=peak>0.9?'var(--acc)':'var(--ok)';peak*=0.85;
       r.raf=requestAnimationFrame(tick)};
     B.rec.raf=requestAnimationFrame(tick)
@@ -778,6 +801,7 @@ async function bSplitWhole(s,x,sr,r){
   const p0=await bPlace(s,x,sr,{...r,sec:'*',secT:secs[0].t,secE:secs[0].e});
   if(!G)return bKeepTake(r,s,x,sr,p0.start,'Lined up with the song by '+p0.how+'. ');
   const U=bUse(s.id),dur=x.length/sr,h=Math.round(sr*0.01),R=[];
+  try{await tkKeep({sid:s.id,sec:'*',sr,start:p0.start,free:true,whole:true},x)}catch(e){bDownload(tkWav([x],sr),s.title.replace(/[^A-Za-z0-9 ._-]/g,'')+' - whole song take (backup).wav')}
   for(let i=0;i+h<=x.length;i+=h){let e=0;for(let j=i;j<i+h;j++)e+=x[j]*x[j];R.push(Math.sqrt(e/h))}
   const srt=R.slice().sort((a,b)=>a-b),thr=Math.max(srt[Math.floor(srt.length*0.95)]*0.2,srt[Math.floor(srt.length*0.2)]*4);
   let c=0,kept=0,byGuide=0;
@@ -795,7 +819,7 @@ async function bSplitWhole(s,x,sr,r){
   if(SONGS[cur].id===s.id){bButtons();await bPartsRender();bBuild()}}
 async function bNoMic(){const el=bE('bMic');el.hidden=false;
   el.textContent='The microphone is blocked. Allow it for this site (tap the lock or settings icon next to the address bar), then reload the page.'}
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&B.rec)bRecStop()});
+window.addEventListener('beforeunload',e=>{if(B.rec){e.preventDefault();e.returnValue=''}});
 window.addEventListener('pagehide',()=>{if(B.rec)bRecStop()});
 tkDb().catch(()=>{});
 
@@ -881,7 +905,7 @@ function bSong(){
   bE('bNudge').value=+B.nudge[s.id]||0;B.pos=0;if(B.comp&&B.comp.sid!==s.id){B.comp=null;B.vbuf=null}
   const U=bUse(s.id),secs=bSecs(s),nx=secs.find(x=>!U[x.id]);if(nx)bE('bFrom').value=nx.id;
   if(B.live){bLiveParams();bGuide(s,true).then(()=>bDraw()).catch(()=>{})}
-  bSay(B.live?'Live tune on, in '+bKeyName()+'.':bE('bWithSong').checked?'Headphones on. Pick a part and press Record: 4-second count-in with the song, then it records that part and stops by itself.':'Pick a part and press Record: 3, 2, 1, then sing it on your own. It stops by itself when you go quiet and lines the take up with the song.');
+  bSay(B.live?'Live tune on, in '+bKeyName()+'.':bE('bWithSong').checked?'Headphones on. Pick a part and press Record: 4-second count-in with the song, then it records that part and stops by itself.':'Pick a part and press Record: 3, 2, 1, then sing it on your own. Press Stop when you\u2019re done, and it lines the take up with the song.');
   bButtons();bDraw();bPartsRender().then(()=>bBuild());
   if(bVox(s))bGuide(s,true).then(()=>bDraw()).catch(()=>{})}
 
