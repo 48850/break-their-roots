@@ -154,6 +154,7 @@ textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:1
         <select id="bScale" aria-label="Scale"><option value="maj">major</option><option value="min">minor</option><option value="dor">Dorian</option><option value="phr">Phrygian</option><option value="mix">Mixolydian</option><option value="chr">any note</option><option value="guide">follow the guide melody</option></select>
       <label>Amount <input type="range" id="bAmt" min="0" max="100" value="100"><output id="oAmt">100%</output></label>
       <label>Speed <input type="range" id="bSpd" min="0" max="100" value="0"><output id="oSpd">Robot</output></label>
+      <label title="Tight lines each live correction up with the voice it was measured on. It adds about 22 ms of delay to what you hear. Untick it if the delay throws your timing."><input type="checkbox" id="bTight" checked> Tight live tune</label>
     </div>
     <div class="brow">
       <label>Your voice <input type="range" id="bVox" min="0" max="150" value="100"></label>
@@ -346,7 +347,7 @@ function bKey(){const k=B.keys[SONGS[cur].id];if(k)return k;const d=SONGKEY[SONG
 function bScale(){const k=bKey(),sc=k.sc==='guide'?'chr':k.sc;return SCALES[sc].map(i=>(i+k.root)%12)}
 function bKeyName(){const k=bKey();return k.sc==='chr'?'the nearest note':k.sc==='guide'?'the guide melody':ROOTS[k.root]+' '+SCNAME[k.sc]}
 function bWorker(){
-  if(!B.wk){B.wk=new Worker('booth-worker.js');
+  if(!B.wk){B.wk=new Worker('booth-worker2.js');
     B.wk.onmessage=e=>{const w=B.wait[e.data.id];if(!w)return;delete B.wait[e.data.id];e.data.err?w.rej(new Error(e.data.err)):w.res(e.data)};
     B.wk.onerror=()=>{for(const k in B.wait){B.wait[k].rej(new Error('worker failed'));delete B.wait[k]}}}
   return B.wk}
@@ -416,13 +417,13 @@ function bKeyChanged(){
   if(B.live)bLiveParams();
   if(bTake())bTune();else{if(B.live)bSay('Live tune on, in '+bKeyName()+'.');bDraw()}}
 /* live tune: hear yourself tuned through headphones, no recording */
-function bLiveParams(){if(B.live)B.live.node.port.postMessage({scale:bScale(),amount:bE('bAmt').value/100,tau:bTau(+bE('bSpd').value)})}
+function bLiveParams(){if(B.live)B.live.node.port.postMessage({scale:bScale(),amount:bE('bAmt').value/100,tau:bTau(+bE('bSpd').value),lat:bE('bTight').checked?22:6})}
 async function bLive(){
   if(B.live){bLiveStop();return}
   const ready=bAc();bE('bMic').hidden=true;
   let stream;try{stream=await bMic()}catch(e){bNoMic();return}
   try{
-    await ready;const c=await bMod('booth-live.js'),s=SONGS[cur];
+    await ready;const c=await bMod('booth-live2.js'),s=SONGS[cur];
     const src=c.createMediaStreamSource(stream),node=new AudioWorkletNode(c,'booth-live',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:'explicit'});
     const gain=c.createGain();gain.gain.value=bE('bVox').value/100;src.connect(node).connect(gain).connect(c.destination);
     B.live={stream,src,node,gain,hist:[],raf:0};bLiveParams();
@@ -643,6 +644,7 @@ bE('bRoot').onchange=bKeyChanged;
 bE('bScale').onchange=bKeyChanged;
 bE('bAmt').oninput=()=>{bE('oAmt').textContent=bE('bAmt').value+'%';bLiveParams();bTuneSoon()};
 bE('bSpd').oninput=()=>{bE('oSpd').textContent=bSpdName(+bE('bSpd').value);bLiveParams();bTuneSoon()};
+bE('bTight').onchange=bLiveParams;
 bE('bVox').oninput=()=>bGain('vox',bE('bVox').value/100);
 bE('bBed').oninput=()=>bGain('bed',bE('bBed').value/100);
 bE('bGuide').oninput=()=>bGain('guide',bE('bGuide').value/100);

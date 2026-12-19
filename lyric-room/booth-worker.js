@@ -121,9 +121,21 @@ function tune(p) {
   };
   const ratio = new Float32Array(n), tm = new Float32Array(n), a = 1 - Math.exp(-tr.hop / Math.max(0.001, p.tau));
   let c = 0, prevT = NaN;
+  // a pitch dropout of up to ~80 ms inside a note keeps the last correction, so no raw blips get through
+  const gapEnd = new Int32Array(n).fill(-1), maxGap = Math.round(0.08 / tr.hop);
+  for (let f = 0; f < n;) {
+    if (tr.midi[f] === tr.midi[f]) { f++; continue; }
+    let g = f; while (g < n && tr.midi[g] !== tr.midi[g]) g++;
+    if (f > 0 && g < n && g - f <= maxGap) for (let k = f; k < g; k++) gapEnd[k] = g;
+    f = g;
+  }
+  let lastR = 1;
   for (let f = 0; f < n; f++) {
     const m = tr.midi[f];
-    if (m !== m) { ratio[f] = 1; tm[f] = NaN; prevT = NaN; c = 0; continue; }
+    if (m !== m) {
+      if (gapEnd[f] >= 0) { ratio[f] = lastR; tm[f] = NaN; continue; }
+      ratio[f] = 1; tm[f] = NaN; prevT = NaN; c = 0; lastR = 1; continue;
+    }
     let T_ = NaN;
     if (p.mode === 'guide' && G) {
       const ts = p.start + tr.t0 + f * tr.hop; let g = NaN;
@@ -134,9 +146,16 @@ function tune(p) {
     prevT = T_;
     c += (T_ - m - c) * a;
     const sh = p.amount * c;
-    ratio[f] = Math.pow(2, sh / 12); tm[f] = m + sh;
+    ratio[f] = Math.pow(2, sh / 12); tm[f] = m + sh; lastR = ratio[f];
   }
-  const y = psola(T.x, T.sr, { t0: tr.t0, hop: tr.hop, f0: tr.f0, ratio });
+  const f0 = tr.f0.slice(); // bridge short dropouts so the shifter keeps its pitch marks through them
+  for (let f = 0; f < n;) {
+    if (gapEnd[f] < 0) { f++; continue; }
+    const g = gapEnd[f], a0 = f0[f - 1], a1 = f0[g];
+    for (let k = f; k < g; k++) f0[k] = a0 + (a1 - a0) * (k - f + 1) / (g - f + 1);
+    f = g;
+  }
+  const y = psola(T.x, T.sr, { t0: tr.t0, hop: tr.hop, f0, ratio });
   return { y, tm };
 }
 
